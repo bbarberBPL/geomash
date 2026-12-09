@@ -75,14 +75,14 @@ class ConfigFileTest < ActiveSupport::TestCase
     super
   end
 
-  def with_config_file(contents, &block)
+  def with_config_file(contents, &)
     Dir.mktmpdir('geomash-config') do |dir|
       unless contents.nil?
         FileUtils.mkdir_p(File.join(dir, 'config'))
         File.write(File.join(dir, 'config', 'geomash.yml'), contents)
       end
       swap_singleton(Geomash, :app_root, -> { dir }) do
-        swap_singleton(Geomash, :env, -> { 'test' }, &block)
+        swap_singleton(Geomash, :env, -> { 'test' }, &)
       end
     end
   end

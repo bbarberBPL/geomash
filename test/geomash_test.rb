@@ -345,9 +345,9 @@ class GeomashTest < ActiveSupport::TestCase
   # cassette nor a stub; any real request would be refused.
 
   # Runs the block with fake lookups (each a callable taking the geo hash).
-  def with_lookups(tgn: ->(_hash) { TGN_HIT.dup }, geonames: ->(_hash) { GEONAMES_HIT.dup }, &block)
+  def with_lookups(tgn: ->(_hash) { TGN_HIT.dup }, geonames: ->(_hash) { GEONAMES_HIT.dup }, &)
     swap_singleton(Geomash::TGN, :tgn_id_from_geo_hash, tgn) do
-      swap_singleton(Geomash::Geonames, :geonames_id_from_geo_hash, geonames, &block)
+      swap_singleton(Geomash::Geonames, :geonames_id_from_geo_hash, geonames, &)
     end
   end
 

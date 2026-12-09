@@ -6,8 +6,6 @@ require 'bundler/setup'
 require 'combustion'
 require 'geomash'
 
-Stringex::Localization.locale = :en
-
 Combustion.path = 'test/internal'
 
 Combustion.initialize! do

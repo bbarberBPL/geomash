@@ -3,7 +3,6 @@
 require 'json'
 require 'geocoder'
 require 'countries'
-require 'stringex'
 require 'typhoeus'
 require 'nokogiri'
 require 'htmlentities'
@@ -14,6 +13,7 @@ require 'active_support/core_ext/hash'
 
 module Geomash
   require 'geomash/version'
+  require 'geomash/text'
   require 'geomash/cache'
   require 'geomash/geocoder_cache_store'
   require 'geomash/getty'

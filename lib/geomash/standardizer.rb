@@ -199,7 +199,7 @@ module Geomash
       if geo_hash[:country_part] != 'United States'
         if geo_hash[:city_part].blank? && geo_hash[:state_part].blank?
           #Currently do noting
-        elsif !((geo_hash[:city_part].present? && term.to_ascii.downcase.include?(geo_hash[:city_part].to_ascii.downcase)) || (geo_hash[:state_part].present? && term.to_ascii.downcase.include?(geo_hash[:state_part].to_ascii.downcase)))
+        elsif !((geo_hash[:city_part].present? && Geomash::Text.ascii(term).downcase.include?(Geomash::Text.ascii(geo_hash[:city_part]).downcase)) || (geo_hash[:state_part].present? && Geomash::Text.ascii(term).downcase.include?(Geomash::Text.ascii(geo_hash[:state_part]).downcase)))
           return true
         end
       end
@@ -262,19 +262,19 @@ module Geomash
       geo_hash_local = geo_hash.clone
       geo_hash_local[:tgn] = nil
       if geo_hash_local[:neighborhood_part].present?
-         orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| value.downcase.to_ascii == geo_hash_local[:neighborhood_part].downcase.to_ascii}
+         orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| Geomash::Text.ascii(value.downcase) == Geomash::Text.ascii(geo_hash_local[:neighborhood_part].downcase)}
          geo_hash_local[:neighborhood_part] = orig_string_check.first.strip if orig_string_check.present? && orig_string_check != geo_hash_local[:neighborhood_part]
          return geo_hash_local
       end
 
       if geo_hash_local[:city_part].present?
-        orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| value.downcase.to_ascii == geo_hash_local[:city_part].downcase.to_ascii}
+        orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| Geomash::Text.ascii(value.downcase) == Geomash::Text.ascii(geo_hash_local[:city_part].downcase)}
         geo_hash_local[:city_part] = orig_string_check.first.strip if orig_string_check.present?
         return geo_hash_local
       end
 
       if geo_hash_local[:state_part].present?
-        orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| value.downcase.to_ascii == geo_hash_local[:state_part].downcase.to_ascii}
+        orig_string_check = geo_hash_local[:standardized_term].gsub(',', ' ').squish.split(' ').select { |value| Geomash::Text.ascii(value.downcase) == Geomash::Text.ascii(geo_hash_local[:state_part].downcase)}
         geo_hash_local[:state_part] = orig_string_check.first.strip if orig_string_check.present?
         return geo_hash_local
       end

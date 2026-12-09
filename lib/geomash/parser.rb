@@ -263,11 +263,11 @@ module Geomash
         google_api_result.each_with_index do |single_google_api_result, index|
           single_google_api_result.data["address_components"].each do |result|
             if (result['types'] & ['locality']).present?
-              if return_hash[:standardized_term].to_ascii.include?(result['long_name'].to_ascii)
+              if Geomash::Text.ascii(return_hash[:standardized_term]).include?(Geomash::Text.ascii(result['long_name']))
                 best_city_match = index if best_city_match == -1
               end
             elsif (result['types'] & ['administrative_area_level_1']).present?
-              if return_hash[:standardized_term].to_ascii.include?(result['long_name'].to_ascii.gsub('-city', ''))
+              if Geomash::Text.ascii(return_hash[:standardized_term]).include?(Geomash::Text.ascii(result['long_name']).gsub('-city', ''))
                 best_state_match = index if best_state_match == -1
               end
             end
@@ -295,7 +295,7 @@ module Geomash
             #gsub to fix a case of "Macedonia" returning "Macedonia (FYROM)"
             return_hash[:country_part] = result['long_name'].gsub(/ \(.+\)$/, '')
           elsif (result['types'] & ['administrative_area_level_1']).present?
-            return_hash[:state_part] = result['long_name'].to_ascii.gsub('-city', '').gsub(' City Province', '') #second gsub fix Sofia, Bulgaria test example
+            return_hash[:state_part] = Geomash::Text.ascii(result['long_name']).gsub('-city', '').gsub(' City Province', '') #second gsub fix Sofia, Bulgaria test example
           elsif (result['types'] & ['locality']).present?
             return_hash[:city_part] = result['long_name']
           elsif (result['types'] & ['sublocality', 'political']).length == 2

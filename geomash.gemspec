@@ -23,7 +23,6 @@ Gem::Specification.new do |s|
   s.add_dependency 'geocoder', '~> 1.8'
   s.add_dependency 'htmlentities', '>= 4.4'
   s.add_dependency 'nokogiri', '>= 1.19.5'
-  s.add_dependency 'stringex'
   s.add_dependency 'typhoeus', '>= 1.6'
 
   s.add_development_dependency 'appraisal'
@@ -31,7 +30,7 @@ Gem::Specification.new do |s|
   s.add_development_dependency 'combustion', '~> 1.5'
   s.add_development_dependency 'minitest'
   s.add_development_dependency 'rake'
-  s.add_development_dependency 'rubocop', '~> 1.93'
+  s.add_development_dependency 'rubocop', '~> 1.93.0'
   s.add_development_dependency 'rubocop-minitest'
   s.add_development_dependency 'rubocop-performance', '~> 1.5'
   s.add_development_dependency 'rubocop-rake'

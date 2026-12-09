@@ -11,7 +11,7 @@ plugins:
   - rubocop-rake
 
 AllCops:
-  TargetRubyVersion: 3.3
+  TargetRubyVersion: 3.4
   NewCops: enable
   Exclude:
     - gemfiles/**/*
@@ -73,3 +73,11 @@ Naming/VariableNumber:
 # Development dependencies live in the gemspec (the Gemfile only has the gemspec line and debug).
 Gemspec/DevelopmentDependencies:
   EnforcedStyle: gemspec
+
+# 3.3 is still supported; the `it` block parameter is Ruby 3.4+ syntax.
+Style/ItBlockParameter:
+  Enabled: false
+
+# TargetRubyVersion tracks the development Ruby (3.4); the gem still supports 3.3.
+Gemspec/RequiredRubyVersion:
+  Enabled: false
