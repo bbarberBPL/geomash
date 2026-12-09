@@ -75,35 +75,36 @@ module Geomash
             parse_json(request(:post, SPARQL_URL, SPARQL_ACCEPT, { query: query }, sleeper, SPARQL_TIMEOUT))
           end
         rescue Redirected
-          # Queries are never re-sent to another location.
-          raise NotFoundError, REDIRECTED, cause: nil
+          # Queries are never re-sent to another location. Callers treat any
+          # failed query as unavailable.
+          raise UnavailableError, REDIRECTED, cause: nil
         rescue NotFoundError
           raise UnavailableError, 'Getty request failed (HTTP 404)', cause: nil
         end
 
         private
 
+        # A redirect is followed once, and only after the rescue clause of
+        # attempt_place has ended, so no exception raised by the followed
+        # request has the redirect (or its Location) as its cause.
         def fetch_place(id, sleeper)
-          request_place(id, sleeper)
-        rescue Redirected => e
-          follow_place_redirect(e.location, sleeper)
-        rescue NotFoundError
-          NOT_FOUND_MARKER
-        end
+          result = attempt_place(id, sleeper)
+          return result unless result.is_a?(Redirected)
 
-        def request_place(id, sleeper)
-          parse_json(request(:get, Vocab.place_url(id), PLACE_ACCEPT, nil, sleeper))
-        end
-
-        # One more request, to the place document the redirect names. The
-        # followed request goes through the same retry policy but is never
-        # followed again. Anything unexpected is treated as not found.
-        def follow_place_redirect(location, sleeper)
-          target = Vocab.place_url_id(location)
+          target = Vocab.place_url_id(result.location)
           return NOT_FOUND_MARKER unless target
 
-          request_place(target, sleeper)
-        rescue Redirected, NotFoundError
+          result = attempt_place(target, sleeper)
+          result.is_a?(Redirected) ? NOT_FOUND_MARKER : result
+        end
+
+        # The document, NOT_FOUND_MARKER, or (for a 3xx) the Redirected signal
+        # itself, returned as a value.
+        def attempt_place(id, sleeper)
+          parse_json(request(:get, Vocab.place_url(id), PLACE_ACCEPT, nil, sleeper))
+        rescue Redirected => e
+          e
+        rescue NotFoundError
           NOT_FOUND_MARKER
         end
 
@@ -147,7 +148,11 @@ module Geomash
         # logged (a redirect is not an outage).
         def raise_for_not_found_or_redirect(response)
           raise NotFoundError, 'Getty place not found' if response.code == 404
-          raise Redirected.new(REDIRECTED, response.headers&.[]('Location')) if (300..399).cover?(response.code)
+          raise Redirected.new(REDIRECTED, location_of(response)) if (300..399).cover?(response.code)
+        end
+
+        def location_of(response)
+          response.headers && response.headers['Location']
         end
 
         def retry?(response, attempt, delay, elapsed)

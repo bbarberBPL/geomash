@@ -123,7 +123,8 @@ class GettyVocabTest < ActiveSupport::TestCase
     ['http://data.getty.edu/vocab/tgn/2', '/vocab/tgn/2', 'https://data.getty.edu/vocab/tgn/2?x=1',
      'https://data.getty.edu/vocab/tgn/2#f', 'https://data.getty.edu:8443/vocab/tgn/2',
      'https://u@data.getty.edu/vocab/tgn/2', 'https://other.example/vocab/tgn/2',
-     'https://data.getty.edu/vocab/aat/2', 'https://data.getty.edu/vocab/tgn/2 ', '%%%', '', nil, 2].each do |url|
+     'https://data.getty.edu/vocab/aat/2', 'https://data.getty.edu/vocab/tgn/2 ', 'https://data.getty.edu/vocab/tgn/0002',
+     '%%%', '', nil, 2].each do |url|
       assert_nil Vocab.place_url_id(url), url.inspect
     end
   end

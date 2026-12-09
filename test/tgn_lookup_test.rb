@@ -21,6 +21,16 @@ class TGNLookupTest < ActiveSupport::TestCase
     super
   end
 
+  def test_a_redirect_on_the_sparql_answer_returns_nil_instead_of_raising
+    stub = stub_request(:post, 'https://data.getty.edu/vocab/sparql')
+           .to_return(status: 302, headers: { 'Location' => 'https://example.test/elsewhere' })
+
+    result = Geomash::TGN.tgn_id_from_geo_hash(geo_hash('Paris, France', country_part: 'France'))
+
+    assert_nil result
+    assert_requested stub, times: 1
+  end
+
   def geo_hash(term, **parts)
     { original_term: term, standardized_term: term }.merge(parts)
   end

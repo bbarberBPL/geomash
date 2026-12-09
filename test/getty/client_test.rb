@@ -428,13 +428,18 @@ class GettyClientTest < ActiveSupport::TestCase
     assert_empty recorded_delays
   end
 
-  def test_sparql_redirect_is_not_found
+  def test_sparql_redirect_is_unavailable_not_retried_and_not_logged
     stub = stub_request(:post, SPARQL_URL).to_return(redirect_to('https://data.getty.edu/vocab/tgn/2', status: 307))
-
-    error = assert_raises(Geomash::Getty::NotFoundError) { Client.sparql(SECRET_QUERY, sleeper: @sleeper) }
+    error = nil
+    warnings = capture_warnings do
+      error = assert_raises(Geomash::Getty::UnavailableError) { Client.sparql(SECRET_QUERY, sleeper: @sleeper) }
+    end
 
     assert_nil error.cause
     refute_includes error.full_message, 'needle-in-query'
+    refute_includes error.full_message, 'getty.edu'
+    assert_empty warnings
+    assert_empty recorded_delays
     assert_requested stub, times: 1
     assert_requested :any, /.*/, times: 1
   end
@@ -510,6 +515,17 @@ class GettyClientTest < ActiveSupport::TestCase
 
     assert_raises(Geomash::Getty::UnavailableError) { Client.get_place('1', sleeper: @sleeper) }
     assert_equal PLACE_DOC, Client.get_place('1', sleeper: @sleeper)
+  end
+
+  def test_followed_request_that_gives_up_carries_no_redirect_in_its_cause_chain
+    stub_place('1').to_return(redirect_to('https://data.getty.edu/vocab/tgn/2'))
+    stub_place('2').to_return(status: 503)
+
+    error = assert_raises(Geomash::Getty::UnavailableError) { Client.get_place('1', sleeper: @sleeper) }
+
+    assert_nil error.cause
+    refute_includes error.full_message, 'tgn/2'
+    assert_includes error.message, '503'
   end
 
   def test_followed_request_answered_with_404_is_not_found

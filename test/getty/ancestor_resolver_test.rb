@@ -388,6 +388,20 @@ class GettyAncestorResolverTest < ActiveSupport::TestCase
     assert_requested florida, times: 1
   end
 
+  def test_walks_part_of_when_sparql_answers_with_a_redirect
+    stub_request(:post, SPARQL_URL)
+      .to_return(status: 302, headers: { 'Location' => 'https://data.getty.edu/vocab/sparql2' })
+    stub_place_doc('1002200', place_doc(id: '1002200', label: 'Brevard', types: [[COUNTY, 'counties']],
+                                        parent: '7007240'))
+    stub_place_doc('7007240', place_doc(id: '7007240', label: 'Florida', types: [[STATE, 'states']]))
+
+    result = without_sleeping { Resolver.call(cape) }
+
+    assert_equal [Ancestor.new(id: '1002200', label: 'Brevard', place_type_id: COUNTY),
+                  Ancestor.new(id: '7007240', label: 'Florida', place_type_id: STATE)], result
+    assert_sparql_requested 1
+  end
+
   def test_walks_part_of_when_sparql_returns_no_rows
     stub_ancestors
     brevard = stub_place_doc('1002200', place_doc(id: '1002200', label: 'Brevard', types: [[COUNTY, 'counties']]))

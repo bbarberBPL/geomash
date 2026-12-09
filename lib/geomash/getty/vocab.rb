@@ -131,14 +131,14 @@ module Geomash
       end
 
       # The inverse of +place_url+: the TGN id digits when +url+ is exactly the
-      # public place URL of one id (https, data.getty.edu, no userinfo, port,
-      # query or fragment), nil for anything else.
+      # public place URL of one id (https, data.getty.edu, no leading zero, no
+      # userinfo, port, query or fragment), nil for anything else.
       # @param url [String, nil]
       def self.place_url_id(url)
         return unless url.is_a?(String) && URI.parse(url).is_a?(URI::HTTPS)
 
         id = tgn_id(url)
-        id if id && url == place_url(id)
+        id if id && !id.start_with?('0') && url == place_url(id)
       rescue URI::Error
         nil
       end
