@@ -17,9 +17,10 @@ class GeonamesTest < ActiveSupport::TestCase
     assert_equal '45.01697', result[:coords][:box][:north]
     assert_equal '-84.11884', result[:coords][:box][:east]
     assert_equal '44.9886', result[:coords][:box][:south]
-    assert_equal 'Atlanta', result[:hier_geo][:ppla2]
-    assert_equal 'Montmorency County', result[:hier_geo][:adm2]
-    assert_equal 'Michigan', result[:hier_geo][:adm1]
+    # The keys are Geonames feature codes (a repeated code gets a trailing 2).
+    assert_equal 'Atlanta', result[:hier_geo][:ppla2] # rubocop:disable Naming/VariableNumber
+    assert_equal 'Montmorency County', result[:hier_geo][:adm2] # rubocop:disable Naming/VariableNumber
+    assert_equal 'Michigan', result[:hier_geo][:adm1] # rubocop:disable Naming/VariableNumber
     assert_equal 'United States', result[:hier_geo][:pcli]
     assert_equal 'North America', result[:hier_geo][:cont]
     assert_equal 'Earth', result[:hier_geo][:area]
@@ -96,5 +97,95 @@ class GeonamesTest < ActiveSupport::TestCase
     swap_singleton(Geomash, :logger, -> {}) do
       assert_nil Geomash::Geonames.geonames_id_from_geo_hash(geo_hash)
     end
+  end
+
+  EMPTY_SEARCH = '<geonames><totalResultsCount>0</totalResultsCount></geonames>'
+
+  # Registers a stub for +path+ that records the raw query of every request.
+  def record_queries(path, body: EMPTY_SEARCH, status: 200)
+    queries = []
+    stub_request(:get, %r{\Ahttp://api\.geonames\.org/#{path}})
+      .with { |request| queries << request.uri.query }
+      .to_return(status: status, body: body)
+    queries
+  end
+
+  def test_the_search_query_is_form_encoded
+    queries = record_queries('search')
+    geo_hash = NOWHERE.merge(city_part: 'Fish & Chips', state_part: 'New York', country_part: 'United States')
+
+    Geomash::Geonames.geonames_id_from_geo_hash(geo_hash)
+
+    pairs = URI.decode_www_form(queries.first).to_h
+
+    assert_equal({ 'username' => 'test-user', 'lang' => 'en', 'style' => 'FULL',
+                   'q' => 'Fish & Chips, New York, United States', 'name_equals' => 'Fish & Chips',
+                   'country' => 'US' }, pairs)
+    assert_equal pairs.size - 1, queries.first.count('&')
+    refute_includes queries.first, ' '
+  end
+
+  def test_the_hierarchy_query_carries_the_id_and_the_username
+    queries = record_queries('hierarchy', body: geonames_fixture('hierarchy_4984500.xml'))
+
+    Geomash::Geonames.get_geonames_data('4984500')
+
+    assert_equal({ 'username' => 'test-user', 'lang' => 'en', 'style' => 'FULL', 'geonameId' => '4984500' },
+                 URI.decode_www_form(queries.first).to_h)
+  end
+
+  def test_special_korean_and_congo_names_use_their_country_codes
+    { 'South Korea' => 'KR', 'North Korea' => 'KP', 'Republic of the Congo' => 'CG',
+      'U.S. Virgin Islands' => 'VI', 'The Bahamas' => 'BS', 'France' => 'FR' }.each do |country, code|
+      queries = record_queries('search')
+      Geomash::Geonames.geonames_id_from_geo_hash(NOWHERE.merge(city_part: nil, state_part: nil, country_part: country))
+
+      assert_equal code, URI.decode_www_form(queries.last).to_h['country'], country
+    end
+  end
+
+  def test_a_server_error_hierarchy_answer_is_retried_then_returns_nothing
+    record_queries('hierarchy', body: 'oops', status: 500)
+    sleeps = []
+
+    result = swap_singleton(Geomash::Geonames, :sleep, ->(seconds) { sleeps << seconds }) do
+      Geomash::Geonames.get_geonames_data('4984500')
+    end
+
+    assert_empty result
+    assert_requested(:get, %r{\Ahttp://api\.geonames\.org/hierarchy}, times: 3)
+    assert_equal [60, 60], sleeps
+  end
+
+  def test_a_server_error_search_answer_raises_without_the_username
+    record_queries('search', body: 'oops', status: 500)
+
+    error = swap_singleton(Geomash::Geonames, :sleep, ->(_seconds) {}) do
+      assert_raises(RuntimeError) { Geomash::Geonames.geonames_id_from_geo_hash(NOWHERE.dup) }
+    end
+
+    assert_requested(:get, %r{\Ahttp://api\.geonames\.org/search}, times: 3)
+    refute_includes error.message, 'test-user'
+    refute_includes error.message, 'api.geonames.org'
+  end
+
+  def test_the_username_never_appears_in_logged_or_raised_text
+    texts = []
+    logger = Object.new
+    logger.define_singleton_method(:warn) { |message| texts << message }
+
+    swap_singleton(Geomash, :logger, -> { logger }) do
+      [STATUS_XML, STATUS_XML_NO_CODE, EMPTY_SEARCH].each do |body|
+        stub_geonames_search_body(body)
+        begin
+          Geomash::Geonames.geonames_id_from_geo_hash(NOWHERE.merge(country_part: 'Nowhereland'))
+        rescue RuntimeError => e
+          texts << e.message
+        end
+      end
+    end
+
+    refute_empty texts
+    texts.each { |text| refute_includes text, 'test-user' }
   end
 end

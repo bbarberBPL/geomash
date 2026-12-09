@@ -41,6 +41,21 @@ class NoRailsLoadTest < ActiveSupport::TestCase
     assert_empty err
   end
 
+  def test_standardizer_strips_markup_without_rails_or_action_view
+    out, err, status = run_without_rails(<<~RUBY)
+      require 'geomash'
+      abort 'Rails is loaded' if defined?(Rails)
+      abort 'ActionView is loaded' if defined?(ActionView)
+      puts Geomash::Standardizer.utf8Encode("<b>Bo&amp;ston</b>\\n")
+      puts Geomash::Standardizer.strip_value(5)
+      puts Geomash::Standardizer.LCSHize('boston--history.')
+    RUBY
+
+    assert_predicate status, :success?, "subprocess failed: #{err}"
+    assert_equal ['Bo&ston', '5', 'Boston--history'], out.lines.map(&:chomp)
+    refute_includes err, 'ActionView'
+  end
+
   def test_works_without_rails_and_without_a_config_file
     out, err, status = run_without_rails(<<~RUBY)
       require 'geomash'
