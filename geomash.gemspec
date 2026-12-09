@@ -18,6 +18,8 @@ Gem::Specification.new do |s|
   s.files = Dir['lib/**/*', 'config/geomash.yml.sample', 'README.md', 'LICENSE*']
   s.required_ruby_version = '>= 3.3'
 
+  s.metadata['rubygems_mfa_required'] = 'true'
+
   s.add_dependency 'activesupport', '>= 7.2'
   s.add_dependency 'countries', '>= 5.7'
   s.add_dependency 'geocoder', '~> 1.8'
