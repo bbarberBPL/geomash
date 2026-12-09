@@ -16,7 +16,7 @@ development:
   timeout: 7
   parser_cache_enabled: false #see README (Optional caching) before enabling this
   #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
-  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), file_store, redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
+  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options and file_store paths never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
   cache_enabled: true #only the literal false disables caching
   cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
   cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)
@@ -39,7 +39,7 @@ test: &TEST_
   timeout: 7
   parser_cache_enabled: false #see README (Optional caching) before enabling this
   #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
-  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), file_store, redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
+  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options and file_store paths never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
   cache_enabled: true #only the literal false disables caching
   cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
   cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)
@@ -62,7 +62,7 @@ production:
   timeout: 7
   parser_cache_enabled: false #see README (Optional caching) before enabling this
   #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
-  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), file_store, redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
+  #NOTE: cache_store only takes a store NAME: memory (same as memory_store), null_store (no caching), redis_cache_store or mem_cache_store (the last two need the host app's redis / dalli gems). Unset or 'rails' means Rails.cache when available. Connection options and file_store paths never come from this file; pass them in Ruby, e.g. Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
   cache_enabled: true #only the literal false disables caching
   cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
   cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)

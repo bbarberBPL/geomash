@@ -115,10 +115,9 @@ enabled), nothing is cached at all. Set `cache_store: memory` to use the in-proc
 #### Choosing the store
 
 The store is any ActiveSupport cache store. In `geomash.yml`, `cache_store` takes a store name: `memory` (alias of
-`memory_store`, bounded at 32 MB per process), `null_store` (no caching), `file_store` (under the system temp
-directory), `redis_cache_store` or `mem_cache_store` (the last two need the host app's `redis` / `dalli` gems and use the
-library defaults). An unknown name raises an `ArgumentError`. Connection options never come from `geomash.yml`; to use
-them, assign the store in code, for example in an initializer. It takes precedence over `cache_store` and accepts
+`memory_store`, bounded at 32 MB per process), `null_store` (no caching), `redis_cache_store` or `mem_cache_store` (the last two need the host app's `redis` / `dalli` gems and use the
+library defaults). An unknown name raises an `ArgumentError`. Connection options and `file_store` paths never come from `geomash.yml`
+(a shared temp directory is not a safe default); to use them, assign the store in code, for example in an initializer. It takes precedence over `cache_store` and accepts
 whatever `ActiveSupport::Cache.lookup_store` does (a store, a Symbol, or an Array of a Symbol and its arguments):
 
     Geomash.cache_store = :memory_store

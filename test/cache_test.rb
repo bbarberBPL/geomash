@@ -299,6 +299,15 @@ class CacheTest < ActiveSupport::TestCase
     end
   end
 
+  def test_file_store_needs_an_explicit_path_so_the_config_name_is_refused
+    Geomash.cache_store = nil
+    with_config(cache_store: 'file_store') do
+      error = assert_raises(ArgumentError) { Geomash::Cache.store }
+
+      assert_includes error.message, 'cache_store'
+    end
+  end
+
   def test_an_unknown_store_name_raises_a_clear_error
     Geomash.cache_store = nil
     with_config(cache_store: 'bogus_secret_store') do

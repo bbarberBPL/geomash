@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'digest'
-require 'tmpdir'
 require 'active_support'
 require 'active_support/cache'
 
@@ -39,10 +38,10 @@ module Geomash
   #   cache_ttl:       seconds, default 604_800 (7 days)
   #   cache_empty_ttl: seconds, default 3_600 (1 hour)
   #   cache_store:     a store name: memory (alias of memory_store), null_store,
-  #                    file_store, redis_cache_store, mem_cache_store. Unset or
-  #                    "rails": Rails.cache when loaded, else memory. Only a
-  #                    name is read here; give connection options in Ruby with
-  #                    Geomash.cache_store = [...].
+  #                    redis_cache_store, mem_cache_store. Unset or "rails":
+  #                    Rails.cache when loaded, else memory. Only a name is read
+  #                    here; give connection options and any file_store path in
+  #                    Ruby with Geomash.cache_store = [...].
   module Cache
     SCHEMA_VERSION = 'v1'
     DEFAULT_TTL = 604_800
@@ -183,7 +182,6 @@ module Geomash
 
         case name
         when 'memory_store' then [:memory_store, { size: MEMORY_STORE_BYTES }]
-        when 'file_store' then [:file_store, File.join(Dir.tmpdir, 'geomash-cache')]
         else [name.to_sym]
         end
       end
