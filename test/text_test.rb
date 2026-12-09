@@ -26,10 +26,32 @@ class TextTest < ActiveSupport::TestCase
     'Ŧ' => 'T',
     'ŧ' => 't',
     'ĸ' => 'k',
-    'Ŋ' => 'ng',
-    'ŋ' => 'NG',
     'Ŀ' => 'L',
     'ŀ' => 'l',
+    # Unicode spaces, digit variants, fractions
+    "New\u00A0York" => 'New York',
+    "a\u2009b" => 'a b',
+    "a\u3000b" => 'a b',
+    "a\u202Fb" => 'a b',
+    'Rue²' => 'Rue2',
+    '１２３' => '123',
+    '₁' => '1',
+    '½' => '1/2',
+    '¼' => '1/4',
+    '¾' => '3/4',
+    '⅓' => '1/3',
+    '⅞' => '7/8',
+    # letters that decompose into table letters
+    'Ǣ' => 'AE',
+    'ǣ' => 'ae',
+    'Ǽ' => 'AE',
+    'ǽ' => 'ae',
+    'Ǿ' => 'O',
+    'ǿ' => 'o',
+    'Ǯ' => 'ZH',
+    'ǯ' => 'zh',
+    'ŉ' => "'n",
+    'ẚ' => 'a',
     # spacing diacritics
     'Sant´Angelo' => "Sant'Angelo",
     '¨a' => '"a',
@@ -64,6 +86,12 @@ class TextTest < ActiveSupport::TestCase
 
   def test_other_characters_are_left_unchanged
     assert_equal '北京', Geomash::Text.ascii('北京')
+  end
+
+  # Not stringex parity: stringex 2.8.6 swaps the case (Ŋ -> "ng", ŋ -> "NG").
+  def test_eng_keeps_its_case
+    assert_equal 'Ng', Geomash::Text.ascii('Ŋ')
+    assert_equal 'ng', Geomash::Text.ascii('ŋ')
   end
 
   def test_middle_dot_after_l_is_dropped

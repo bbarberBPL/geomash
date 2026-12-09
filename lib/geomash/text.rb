@@ -16,8 +16,11 @@ module Geomash
       'Ħ' => 'H', 'ħ' => 'h',
       'Ŧ' => 'T', 'ŧ' => 't',
       'ĸ' => 'k',
-      # These two mirror the case swap in stringex 2.8.6 (U+014A gives "ng", U+014B "NG").
-      'Ŋ' => 'ng', 'ŋ' => 'NG',
+      # Deliberately not stringex 2.8.6, which has the case swapped (Ŋ -> "ng", ŋ -> "NG").
+      'Ŋ' => 'Ng', 'ŋ' => 'ng',
+      'Ʒ' => 'ZH', 'ʒ' => 'zh',
+      'ẚ' => 'a',
+      '⁄' => '/',
       'Ŀ' => 'L', 'ŀ' => 'l',
       'Œ' => 'OE', 'œ' => 'oe',
       'Þ' => 'Th', 'þ' => 'th',
@@ -49,12 +52,15 @@ module Geomash
       folded.gsub(LATIN_MARKS, '').gsub(LATIN_MIDDLE_DOT, '')
     end
 
-    # Table entry, else the NFKD form with its Latin combining marks dropped
-    # when it starts with a Latin letter, else the character itself.
+    # Table entry, else the NFKD form (Latin combining marks dropped, table
+    # applied again to the pieces) when it starts with a Latin letter or is
+    # plain ASCII (Unicode spaces, digit variants, fractions), else the
+    # character itself.
     def self.fold_char(char)
       FOLD_TABLE.fetch(char) do
-        decomposed = char.unicode_normalize(:nfkd)
-        decomposed.match?(/\A\p{Latin}/) ? decomposed.delete("\u0300-\u036F") : char
+        decomposed = char.unicode_normalize(:nfkd).delete("\u0300-\u036F")
+        folded = decomposed.gsub(NON_ASCII) { |piece| FOLD_TABLE.fetch(piece, piece) }
+        folded.ascii_only? || decomposed.match?(/\A\p{Latin}/) ? folded : char
       end
     end
     private_class_method :fold_char
