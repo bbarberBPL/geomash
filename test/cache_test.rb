@@ -267,6 +267,48 @@ class CacheTest < ActiveSupport::TestCase
     end
   end
 
+  def test_cache_store_accepts_lookup_store_arguments
+    Geomash.cache_store = :null_store
+
+    assert_instance_of ActiveSupport::Cache::NullStore, Geomash.cache_store
+
+    Geomash.cache_store = [:memory_store, { size: 1024 }]
+
+    assert_instance_of ActiveSupport::Cache::MemoryStore, Geomash.cache_store
+    assert_same Geomash.cache_store, Geomash::Cache.store
+
+    Geomash.cache_store = nil
+
+    assert_nil Geomash.cache_store
+  end
+
+  def test_config_cache_store_name_selects_the_store
+    Geomash.cache_store = nil
+    rails_store = ActiveSupport::Cache::MemoryStore.new
+    swap_singleton(Geomash, :rails_cache, -> { rails_store }) do
+      with_config(cache_store: 'null_store') do
+        assert_instance_of ActiveSupport::Cache::NullStore, Geomash::Cache.store
+      end
+      with_config(cache_store: 'memory') do
+        assert_instance_of ActiveSupport::Cache::MemoryStore, Geomash::Cache.store
+        refute_same rails_store, Geomash::Cache.store
+      end
+      with_config(cache_store: 'memory_store') do
+        assert_same Geomash::Cache.store, Geomash::Cache.store
+      end
+    end
+  end
+
+  def test_an_unknown_store_name_raises_a_clear_error
+    Geomash.cache_store = nil
+    with_config(cache_store: 'bogus_secret_store') do
+      error = assert_raises(ArgumentError) { Geomash::Cache.store }
+
+      assert_includes error.message, 'cache_store'
+      refute_includes error.message, 'bogus_secret_store'
+    end
+  end
+
   def test_explicit_cache_store_overrides_rails_cache
     swap_singleton(Geomash, :rails_cache, -> { ActiveSupport::Cache::MemoryStore.new }) do
       assert_same @store, Geomash::Cache.store
@@ -428,36 +470,96 @@ class CacheTest < ActiveSupport::TestCase
     leader&.join(5)
   end
 
+  # Interrupts raised at arbitrary moments (including while the key is being
+  # locked or released) never leave a key locked by a thread that is still
+  # alive, and never lose the guard's bookkeeping for later callers.
+  def test_asynchronous_raises_at_arbitrary_moments_never_leave_a_key_locked
+    parked = Queue.new
+    ready = Array.new(40) { Queue.new }
+    workers = Array.new(40) do |i|
+      Thread.new do
+        ready[i] << true
+        loop { Geomash::Cache.fetch('ns', 'stress') { Thread.pass && nil } }
+      rescue InterruptedLeader
+        parked << i
+        sleep # stay alive: a live thread must not keep the key locked
+      end
+    end
+    ready.each { |queue| queue.pop(timeout: 5) }
+    workers.each_with_index do |worker, i|
+      (i % 5).times { Thread.pass }
+      worker.raise(InterruptedLeader)
+    end
+    Array.new(workers.size) { parked.pop(timeout: 5) }
+
+    later = Thread.new { Geomash::Cache.fetch('ns', 'stress') { 'fresh' } }
+
+    assert later.join(5), 'key stayed locked after interrupts during acquisition or release'
+    assert_equal 'fresh', later.value
+  ensure
+    workers&.each(&:kill)
+  end
+
   # An interrupt that arrives while the lock is being taken is held back until
   # the caller's block is running, so the lock is always released afterwards.
-  def test_an_asynchronous_raise_during_lock_acquisition_leaves_no_lock_or_slot
-    locks = Geomash::Cache::KeyLocks.new
-    guard = locks.instance_variable_get(:@guard)
+  # Drives the (private) guard directly so the acquisition window can be held open.
+  def test_an_asynchronous_raise_during_lock_acquisition_leaves_no_lock_behind
+    flight = Geomash::Cache.const_get(:SingleFlight).new
+    gate = Queue.new
+    entering = Queue.new
+    flight.define_singleton_method(:enter) do |key|
+      entry = super(key)
+      entering << true
+      gate.pop
+      entry
+    end
     outcome = Queue.new
-    guard.lock
     thread = Thread.new do
-      locks.synchronize('k') do
-        outcome << :ran
-        sleep # the held-back interrupt arrives here
-      end
+      flight.run('k') { sleep } # the held-back interrupt arrives by here
     rescue InterruptedLeader
       outcome << :interrupted
-      Thread.stop # stay alive
+      sleep # stay alive: a live thread must not keep the key locked
     end
-    wait_until_blocked_in(thread, 'acquire_slot')
+    entering.pop
+    wait_until_blocked_in(thread, 'pop')
     thread.raise(InterruptedLeader)
-    guard.unlock
+    gate << true
 
-    assert_equal %i[ran interrupted], [outcome.pop(timeout: 5), outcome.pop(timeout: 5)]
-    assert_empty locks.instance_variable_get(:@slots)
-    later = Thread.new { locks.synchronize('k') { :ok } }
+    assert_equal :interrupted, outcome.pop(timeout: 5)
+    flight.singleton_class.send(:remove_method, :enter)
+
+    assert_empty flight.instance_variable_get(:@entries), 'the key entry was not released'
+    later = Thread.new { flight.run('k') { :ok } }
 
     assert later.join(5), 'key stayed locked after an interrupt during acquisition'
     assert_equal :ok, later.value
   ensure
-    guard.unlock if guard&.owned?
-    thread&.run
-    thread&.join(5)
+    thread&.kill
+  end
+
+  def test_an_asynchronous_raise_in_a_waiter_does_not_disturb_the_leader_or_the_key
+    started = Queue.new
+    finish = Queue.new
+    leader = Thread.new { Geomash::Cache.fetch('ns', 'waited') { started << true and finish.pop and 'led' } }
+    started.pop
+    outcome = Queue.new
+    waiter = Thread.new do
+      Geomash::Cache.fetch('ns', 'waited') { 'never runs' }
+    rescue InterruptedLeader
+      outcome << :interrupted
+    end
+    wait_until_blocked_in(waiter, 'wait_for_leader')
+    waiter.raise(InterruptedLeader)
+
+    assert_equal :interrupted, outcome.pop(timeout: 5)
+    finish << true
+
+    assert_equal 'led', leader.value
+    assert_equal 'led', Geomash::Cache.fetch('ns', 'waited') { 'again' }
+  ensure
+    finish << true
+    leader&.join(5)
+    waiter&.join(5)
   end
 
   def test_same_key_recursion_raises_and_leaves_the_key_usable

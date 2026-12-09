@@ -1,15 +1,21 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'tmpdir'
 require 'active_support'
 require 'active_support/cache'
 
 # Geomash parses free-text geographic strings; this file adds the cache setting and Cache.
 module Geomash
-  # Process-wide override for the cache store (nil means "choose automatically",
-  # see Geomash::Cache.store). Intended for host apps and tests.
   class << self
-    attr_accessor :cache_store
+    attr_reader :cache_store
+
+    # Process-wide store override. Takes what ActiveSupport::Cache.lookup_store
+    # takes: a store, a Symbol (:file_store, :redis_cache_store ...) or an Array
+    # such as [:memory_store, { size: 1024 }]. nil goes back to automatic.
+    def cache_store=(store)
+      @cache_store = (ActiveSupport::Cache.lookup_store(store) unless store.nil?)
+    end
 
     # Rails.cache when Rails is loaded and has a cache, otherwise nil. A seam so
     # the no-Rails path can be exercised under Rails in tests.
@@ -18,114 +24,83 @@ module Geomash
     end
   end
 
-  # Thin wrapper over an ActiveSupport cache store used for Getty traffic.
+  # A thin layer over an ActiveSupport cache store, used for Getty traffic.
   #
   # Keys are `geomash/v1/<namespace>/<sha256 of the parts>`, so no input text
-  # (URLs, query text, anything that could carry credentials) ever reaches the
-  # store. Only successful, non-nil results are written; a block that raises
-  # writes nothing. "Empty" results (e.g. a SPARQL query with no match) are
-  # written with a shorter TTL.
-  #
-  # Concurrent fetches of one key in a process are coalesced (see KeyLocks).
-  # Blocks may call Cache.fetch for other keys, but must nest in a fixed
-  # namespace order (outer to inner, never the reverse); the same key from
-  # inside its own block raises ThreadError. The lock is a best-effort
-  # in-process guard; shared stores keep race_condition_ttl as the
-  # cross-process protection.
+  # (URLs, queries, anything credential-bearing) reaches the store. Only non-nil
+  # results are written; "empty" results get the shorter cache_empty_ttl.
+  # race_condition_ttl only helps with a stale entry, so fetch adds an
+  # in-process single-flight guard for cold keys. Blocks may fetch other keys
+  # (in a fixed namespace order); the same key inside its own block raises
+  # ThreadError.
   #
   # Configuration (config/geomash.yml, all optional):
   #   cache_enabled:   false disables caching (only the literal false does)
   #   cache_ttl:       seconds, default 604_800 (7 days)
   #   cache_empty_ttl: seconds, default 3_600 (1 hour)
-  #   cache_store:     "memory" forces the in-process store; anything else
-  #                    means Rails.cache when Rails is loaded, else memory
+  #   cache_store:     a store name: memory (alias of memory_store), null_store,
+  #                    file_store, redis_cache_store, mem_cache_store. Unset or
+  #                    "rails": Rails.cache when loaded, else memory. Only a
+  #                    name is read here; give connection options in Ruby with
+  #                    Geomash.cache_store = [...].
   module Cache
     SCHEMA_VERSION = 'v1'
     DEFAULT_TTL = 604_800
     DEFAULT_EMPTY_TTL = 3_600
     RACE_CONDITION_TTL = 10
     MEMORY_STORE_BYTES = 32 * 1024 * 1024
+    STORE_NAME = /\A[a-z][a-z_]*\z/
+    STORE_LOCK = Mutex.new
 
-    # Per-key, in-process single-flight. ActiveSupport's race_condition_ttl
-    # only protects against stampedes on a *stale* entry; on a cold miss every
-    # thread would call the block. The first thread to find a key unlocked (the
-    # "leader") holds that key's lock while it runs the block. Any other thread
-    # (a "waiter") blocks until the leader finishes, releases the lock at once,
-    # and then runs its own work without holding it: after a successful leader
-    # the cache is warm, and after a failed or nil-returning leader (never
-    # cached) the waiters retry in parallel instead of queueing one after
-    # another. Slots exist only while someone holds or awaits them.
-    #
-    # This is a best-effort guard for one process. Shared stores keep
-    # race_condition_ttl as the cross-process protection.
-    #
-    # Nesting rules (a leader holds its key lock while its block runs):
-    # fetches must nest in a fixed namespace order, outer to inner, never the
-    # reverse, otherwise two threads can each hold one key and wait on the
-    # other. Re-entering the same key from inside its own block raises
-    # ThreadError (and releases the lock as the error unwinds).
-    class KeyLocks
-      Slot = Struct.new(:mutex, :users)
+    # One leader per key runs the block holding the key's mutex. Waiters block
+    # until it finishes, hold nothing, then run their own fetch (warm cache after
+    # a good leader; after a failed one they retry in parallel). Entries exist
+    # only while someone holds or awaits them.
+    class SingleFlight
+      Entry = Struct.new(:mutex, :users)
 
       def initialize
         @guard = Mutex.new
-        @slots = {}
+        @entries = {}
       end
 
-      # Slot bookkeeping and taking the lock run with asynchronous interrupts
-      # (Thread#raise, Timeout) deferred, so one cannot arrive between taking
-      # the lock and entering the code that releases it; they are allowed
-      # again while waiting for a leader and inside the caller's block.
-      def synchronize(key, &)
+      # Taking and releasing the lock run with Thread#raise deferred, so an
+      # interrupt cannot land between locking and the code that unlocks; the
+      # wait for a leader and the block stay interruptible.
+      def run(key)
         Thread.handle_interrupt(Object => :never) do
-          slot = nil
+          entry = leader = nil
           begin
-            slot = acquire_slot(key)
-            if slot.mutex.try_lock
-              lead(slot, &)
-            else
-              wait_for_leader(slot, &)
+            entry = enter(key)
+            leader = entry.mutex.try_lock
+            Thread.handle_interrupt(Object => :immediate) do
+              wait_for_leader(entry) unless leader
+              yield
             end
           ensure
-            release_slot(key, slot) if slot
+            entry.mutex.unlock if leader
+            leave(key, entry) if entry
           end
         end
       end
 
       private
 
-      def lead(slot, &)
-        Thread.handle_interrupt(Object => :immediate, &)
-      ensure
-        slot.mutex.unlock
+      def wait_for_leader(entry)
+        entry.mutex.synchronize {} # raises ThreadError for same-key re-entry
       end
 
-      def wait_for_leader(slot)
-        Thread.handle_interrupt(Object => :immediate) do
-          slot.mutex.synchronize {} # wait for the leader, hold nothing
-          yield
-        end
+      def enter(key)
+        @guard.synchronize { (@entries[key] ||= Entry.new(Mutex.new, 0)).tap { |entry| entry.users += 1 } }
       end
 
-      def acquire_slot(key)
-        @guard.synchronize do
-          slot = (@slots[key] ||= Slot.new(Mutex.new, 0))
-          slot.users += 1
-          slot
-        end
-      end
-
-      def release_slot(key, slot)
-        @guard.synchronize do
-          slot.users -= 1
-          @slots.delete(key) if slot.users.zero?
-        end
+      def leave(key, entry)
+        @guard.synchronize { @entries.delete(key) if (entry.users -= 1).zero? }
       end
     end
 
-    MEMORY_STORE_LOCK = Mutex.new
-    KEY_LOCKS = KeyLocks.new
-    private_constant :MEMORY_STORE_LOCK, :KEY_LOCKS
+    SINGLE_FLIGHT = SingleFlight.new
+    private_constant :SingleFlight, :SINGLE_FLIGHT, :STORE_LOCK, :STORE_NAME
 
     class << self
       def store
@@ -136,29 +111,20 @@ module Geomash
         "geomash/#{SCHEMA_VERSION}/#{namespace}/#{Digest::SHA256.hexdigest(parts.join("\0"))}"
       end
 
-      def default_ttl
-        setting(:cache_ttl, DEFAULT_TTL)
-      end
+      def default_ttl = setting(:cache_ttl, DEFAULT_TTL)
 
-      def empty_ttl
-        setting(:cache_empty_ttl, DEFAULT_EMPTY_TTL)
-      end
+      def empty_ttl = setting(:cache_empty_ttl, DEFAULT_EMPTY_TTL)
 
-      def enabled?
-        setting(:cache_enabled, true) != false
-      end
+      def enabled? = setting(:cache_enabled, true) != false
 
       # Returns the cached value for (namespace, parts) or the block's value.
-      # +empty+ receives the block's value and returns true when it should be
-      # kept only for empty_ttl.
+      # +empty+ gets the block's value and returns true to keep it only for empty_ttl.
       def fetch(namespace, *parts, ttl: default_ttl, empty: ->(_value) { false }, &block)
-        return yield unless enabled?
-
-        cache = store
-        return yield if cache.is_a?(ActiveSupport::Cache::NullStore)
+        cache = usable_store
+        return yield unless cache
 
         key = key(namespace, *parts)
-        KEY_LOCKS.synchronize(key) do
+        SINGLE_FLIGHT.run(key) do
           cache.fetch(key, expires_in: ttl, race_condition_ttl: RACE_CONDITION_TTL,
                            compress: true, skip_nil: true) do |_name, write_options|
             value = yield
@@ -168,52 +134,57 @@ module Geomash
         end
       end
 
-      # Returns the value stored for (namespace, parts), or nil. Honors the same
-      # rules as fetch: nil when caching is disabled or the store is a NullStore.
+      # The stored value for (namespace, parts), or nil (also when caching is off).
       def read(namespace, *parts)
-        cache = usable_store
-        cache&.read(key(namespace, *parts))
+        usable_store&.read(key(namespace, *parts))
       end
 
-      # Stores a non-nil +value+ for (namespace, parts). A no-op when caching is
-      # disabled, the store is a NullStore, or +value+ is nil (like fetch, nil is
-      # never cached).
+      # Stores a non-nil +value+; a no-op when caching is off or +value+ is nil.
       def write(namespace, *parts, value:, ttl: default_ttl)
         cache = usable_store
-        return if cache.nil? || value.nil?
-
-        cache.write(key(namespace, *parts), value, expires_in: ttl, compress: true)
+        cache.write(key(namespace, *parts), value, expires_in: ttl, compress: true) if cache && !value.nil?
         nil
       end
 
-      # Removes the entry for (namespace, parts). A no-op when disabled or on a
-      # NullStore.
+      # Removes the entry for (namespace, parts); a no-op when caching is off.
       def delete(namespace, *parts)
-        cache = usable_store
-        cache&.delete(key(namespace, *parts))
+        usable_store&.delete(key(namespace, *parts))
         nil
       end
 
       private
 
-      # The store to use, or nil when caching is off (disabled or NullStore).
+      # The store, or nil when caching is off (disabled or a NullStore).
       def usable_store
-        return unless enabled?
-
-        cache = store
+        cache = store if enabled?
         cache unless cache.is_a?(ActiveSupport::Cache::NullStore)
       end
 
       def configured_store
-        return memory_store if setting(:cache_store, nil).to_s == 'memory'
+        name = setting(:cache_store, nil).to_s
+        return Geomash.rails_cache || named_store('memory_store') if name.empty? || name == 'rails'
 
-        Geomash.rails_cache || memory_store
+        named_store(name)
       end
 
-      # One bounded store per process, created under a lock.
-      def memory_store
-        @memory_store || MEMORY_STORE_LOCK.synchronize do
-          @memory_store ||= ActiveSupport::Cache::MemoryStore.new(size: MEMORY_STORE_BYTES)
+      # One store per name per process, built by lookup_store. The error names
+      # the setting only, never its value.
+      def named_store(name)
+        name = 'memory_store' if name == 'memory'
+        STORE_LOCK.synchronize do
+          (@named_stores ||= {})[name] ||= ActiveSupport::Cache.lookup_store(*store_arguments(name))
+        end
+      rescue StandardError, LoadError
+        raise ArgumentError, 'cache_store is not a supported store name (or its gem is not available)'
+      end
+
+      def store_arguments(name)
+        raise ArgumentError, 'invalid name' unless STORE_NAME.match?(name)
+
+        case name
+        when 'memory_store' then [:memory_store, { size: MEMORY_STORE_BYTES }]
+        when 'file_store' then [:file_store, File.join(Dir.tmpdir, 'geomash-cache')]
+        else [name.to_sym]
         end
       end
 

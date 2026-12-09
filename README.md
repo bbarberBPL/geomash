@@ -104,7 +104,7 @@ are optional and live in `geomash.yml`:
     cache_enabled: true      # only the literal false disables caching
     cache_ttl: 604800        # seconds a Getty response is kept (default 7 days)
     cache_empty_ttl: 3600    # seconds an empty (no match) result is kept (default 1 hour)
-    cache_store: rails       # "memory" forces the in-process store; anything else uses Rails.cache when available
+    cache_store: rails       # a store name (see below); "rails" or unset uses Rails.cache when available
 
 These settings (`cache_enabled`, `cache_ttl`, `cache_store`) also govern `Geomash::GeocoderCacheStore` (see below),
 whose default ttl is `cache_ttl`.
@@ -112,10 +112,24 @@ whose default ttl is `cache_ttl`.
 If `Rails.cache` is a `NullStore` (the Rails default in the test environment, and in development unless caching is
 enabled), nothing is cached at all. Set `cache_store: memory` to use the in-process store instead.
 
-To use a specific cache store (for example in a script or a test), assign it in code. It takes precedence over
-`cache_store`:
+#### Choosing the store
 
+The store is any ActiveSupport cache store. In `geomash.yml`, `cache_store` takes a store name: `memory` (alias of
+`memory_store`, bounded at 32 MB per process), `null_store` (no caching), `file_store` (under the system temp
+directory), `redis_cache_store` or `mem_cache_store` (the last two need the host app's `redis` / `dalli` gems and use the
+library defaults). An unknown name raises an `ArgumentError`. Connection options never come from `geomash.yml`; to use
+them, assign the store in code, for example in an initializer. It takes precedence over `cache_store` and accepts
+whatever `ActiveSupport::Cache.lookup_store` does (a store, a Symbol, or an Array of a Symbol and its arguments):
+
+    Geomash.cache_store = :memory_store
+    Geomash.cache_store = [:memory_store, { size: 64.megabytes }]
+    Geomash.cache_store = [:file_store, '/tmp/geomash']
+    Geomash.cache_store = [:redis_cache_store, { url: ENV['REDIS_URL'] }]
     Geomash.cache_store = ActiveSupport::Cache::MemoryStore.new
+    Geomash.cache_store = nil    # back to the automatic choice
+
+A `NullStore` means no caching. Geomash keeps a small in-process guard so that threads missing the same uncached key
+make one Getty request between them; across processes, the store's own `race_condition_ttl` handling applies.
 
 ### Geocoder requests
 
