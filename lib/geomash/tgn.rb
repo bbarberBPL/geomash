@@ -14,9 +14,6 @@ module Geomash
       alias tgn_enabled tgn_enabled?
     end
 
-    TGN_ID = /\A\d+\z/
-    private_constant :TGN_ID
-
     # Returns +{ coords:, hier_geo:, non_hier_geo: }+ for a TGN id, or nil when
     # TGN is disabled, the id is not numeric, Getty has no such place, or Getty
     # cannot be reached (nothing partial is ever returned or cached).
@@ -24,7 +21,7 @@ module Geomash
       return unless tgn_enabled?
 
       id = tgn_id.to_s.strip
-      return unless TGN_ID.match?(id)
+      return unless Getty::Vocab.numeric_id?(id)
 
       # Outermost cache layer: the Client's own cache fetches nest inside it.
       Cache.fetch('tgn/data', id) { build_tgn_data(id) }

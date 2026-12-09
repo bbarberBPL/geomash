@@ -14,10 +14,10 @@ module Geomash
   end
 end
 
+require 'geomash/getty/vocab'
 require 'geomash/getty/client'
 require 'geomash/getty/hierarchy_builder'
 require 'geomash/getty/linked_art_place'
-require 'geomash/getty/place_type_map'
 require 'geomash/getty/ancestor_resolver'
 require 'geomash/getty/sparql'
 require 'geomash/getty/id_lookup'

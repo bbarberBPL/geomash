@@ -13,7 +13,6 @@ module Geomash
     # Nothing that could identify a request (URL, query text, body, headers)
     # is ever put in an exception message or a log line.
     class Client
-      PLACE_URL = 'https://data.getty.edu/vocab/tgn/%s'
       SPARQL_URL = 'https://data.getty.edu/vocab/sparql'
 
       MAX_ATTEMPTS = 3
@@ -33,7 +32,6 @@ module Geomash
       PLACE_ACCEPT = 'application/ld+json'
       SPARQL_ACCEPT = 'application/sparql-results+json'
       USER_AGENT = "geomash/#{Geomash::VERSION}".freeze
-      ID_PATTERN = /\A\d+\z/
       RETRY_AFTER_PATTERN = /\A\d+\z/
 
       # Stored (briefly) in place of a document Getty does not have, so repeated
@@ -46,8 +44,9 @@ module Geomash
         bindings = results['bindings'] if results.is_a?(Hash)
         !bindings.is_a?(Array) || bindings.empty?
       }
-      private_constant :ID_PATTERN, :RETRY_AFTER_PATTERN, :NOT_FOUND_KEY, :NOT_FOUND_MARKER,
-                       :PLACE_EMPTY, :SPARQL_EMPTY
+      private_constant :SPARQL_URL, :TIME_BUDGET, :CONNECT_TIMEOUT, :RETRYABLE_STATUSES, :DEFAULT_SLEEPER,
+                       :GENERIC_FAILURE, :INVALID_JSON, :PLACE_ACCEPT, :SPARQL_ACCEPT, :USER_AGENT,
+                       :RETRY_AFTER_PATTERN, :NOT_FOUND_KEY, :NOT_FOUND_MARKER, :PLACE_EMPTY, :SPARQL_EMPTY
 
       class << self
         # Returns the parsed JSON-LD place document for a TGN id.
@@ -55,7 +54,7 @@ module Geomash
         # NotFoundError on 404 and UnavailableError for any other failure.
         def get_place(tgn_id, sleeper: DEFAULT_SLEEPER)
           id = tgn_id.to_s
-          raise ArgumentError, 'TGN id must be numeric' unless ID_PATTERN.match?(id)
+          raise ArgumentError, 'TGN id must be numeric' unless Vocab.numeric_id?(id)
 
           document = Cache.fetch('getty/place', id, empty: PLACE_EMPTY) do
             fetch_place(id, sleeper)
@@ -78,7 +77,7 @@ module Geomash
         private
 
         def fetch_place(id, sleeper)
-          parse_json(request(:get, format(PLACE_URL, id), PLACE_ACCEPT, nil, sleeper))
+          parse_json(request(:get, Vocab.place_url(id), PLACE_ACCEPT, nil, sleeper))
         rescue NotFoundError
           NOT_FOUND_MARKER
         end

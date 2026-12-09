@@ -26,15 +26,7 @@ module Geomash
         PREFIX aat: <http://vocab.getty.edu/aat/>
       SPARQL
 
-      # AAT "place types": the concept that classifies the real place-type
-      # concepts (state, county, inhabited place, ...).
-      PLACE_TYPES_CONCEPT = '300435109'
-
-      # AAT "English": the language of the English preferred name.
-      ENGLISH = '300388277'
-
       VARIABLE_NAME = /\A[a-z_][a-z0-9_]*\z/i
-      NUMERIC_ID = /\A\d+\z/
       LITERAL_SPECIALS = /[\\"\u0000-\u001F\u007F]/
       NAMED_ESCAPES = {
         '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t'
@@ -44,6 +36,7 @@ module Geomash
       ANCESTOR_ROW_LIMIT = 500
       SEARCH_ROW_LIMIT = 5
       MAX_PATH_DEPTH = 5
+      private_constant :VARIABLE_NAME, :LITERAL_SPECIALS, :NAMED_ESCAPES, :SEARCH_ROW_LIMIT, :MAX_PATH_DEPTH
 
       module_function
 
@@ -82,14 +75,15 @@ module Geomash
       #   American Free Trade Agreement", "Top of the TGN hierarchy"); their
       #   types are not hier_geo types. +?parent+ lets the caller follow the
       #   chain upward from the place's own parent and ignore such branches.
-      # * +?type crm:P2_has_type aat:300435109+ keeps only real place-type
-      #   concepts and drops the unrelated classifications.
-      # * A place can still have several place types (Florida: 300000776 state
-      #   and 300387064), so an ancestor may appear in several rows. The
+      # * +?type crm:P2_has_type+ the place-types concept (Vocab::PLACE_TYPES)
+      #   keeps only real place-type concepts and drops the unrelated
+      #   classifications.
+      # * A place can still have several place types (Florida: a state type and
+      #   a general-area type), so an ancestor may appear in several rows. The
       #   endpoint's data does NOT say which type is the preferred one: the
-      #   "preferred" assignments (aat:300460407) exist only as blank nodes
-      #   without a link to the place or the type. Callers that need exactly one
-      #   type per ancestor must choose it themselves.
+      #   "preferred" assignments (Vocab::PREFERRED_PLACE_TYPE) exist only as
+      #   blank nodes without a link to the place or the type. Callers that need
+      #   exactly one type per ancestor must choose it themselves.
       # * +?label+ (+rdfs:label+) is the preferred name in the place's own
       #   language (Italia, Zhongguo, Iritriyā). The English preferred name
       #   (Italy, China, Eritrea) is a separate Name node: language English
@@ -105,11 +99,11 @@ module Geomash
             tgn:#{id} crm:P89_falls_within+ ?ancestor .
             ?ancestor rdfs:label ?label ;
                       crm:P2_has_type ?type .
-            ?type crm:P2_has_type aat:#{PLACE_TYPES_CONCEPT} .
+            ?type crm:P2_has_type aat:#{Vocab::PLACE_TYPES} .
             OPTIONAL { ?ancestor crm:P89_falls_within ?parent }
             OPTIONAL {
               ?ancestor crm:P1_is_identified_by ?name .
-              ?name crm:P72_has_language aat:#{ENGLISH} ;
+              ?name crm:P72_has_language aat:#{Vocab::ENGLISH} ;
                     crm:P140i_was_attributed_by ?assignment ;
                     crm:P190_has_symbolic_content ?label_en
             }
@@ -185,7 +179,7 @@ module Geomash
 
       def numeric_id!(value, what)
         text = value.to_s
-        raise ArgumentError, "#{what} must be all digits" unless NUMERIC_ID.match?(text)
+        raise ArgumentError, "#{what} must be all digits" unless Vocab.numeric_id?(text)
 
         text
       end

@@ -8,7 +8,7 @@ module Geomash
     # Turns a place and its ancestors into the hash Geomash::TGN.get_tgn_data
     # returns: +{ coords:, hier_geo:, non_hier_geo: }+.
     #
-    # * A place whose type maps to a hier_geo key (see PlaceTypeMap) is
+    # * A place whose type maps to a hier_geo key (see Vocab.hier_key) is
     #   recorded there; any other place is non_hier_geo, qualified by its
     #   singularized place-type label (for example "Cape" with qualifier nil
     #   because the value already says so, or "Blue Hills Reservation" with
@@ -20,6 +20,7 @@ module Geomash
       TRAILING_PARENTHETICAL = / \(.+\)$/
       KEEP_SINGULAR_STEM = %w[caves coves reserves].freeze
       ITALIAN_DISTRICTS = %w[rioni quartieri sestieri].freeze
+      private_constant :WORLD, :TRAILING_PARENTHETICAL, :KEEP_SINGULAR_STEM, :ITALIAN_DISTRICTS
 
       # @param place [LinkedArtPlace]
       # @param ancestors [Array<Ancestor>] nearest first
@@ -54,7 +55,7 @@ module Geomash
       def add_place(hier_geo)
         return if @label.nil?
 
-        key = PlaceTypeMap.hier_key(@place.place_type_id, @label)
+        key = Getty::Vocab.hier_key(@place.place_type_id, @label)
         return { value: @label, qualifier: qualifier } unless key
 
         hier_geo[key] = @label
@@ -63,7 +64,7 @@ module Geomash
 
       def add_ancestors(hier_geo)
         @ancestors.each do |ancestor|
-          key = PlaceTypeMap.hier_key(ancestor.place_type_id, ancestor.label)
+          key = Getty::Vocab.hier_key(ancestor.place_type_id, ancestor.label)
           hier_geo[key] ||= ancestor.label if key
         end
       end

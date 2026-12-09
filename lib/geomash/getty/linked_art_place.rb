@@ -7,20 +7,10 @@ module Geomash
     # Pure and offline: it only interprets a Hash and never raises on missing
     # or oddly shaped parts, it answers nil instead.
     class LinkedArtPlace
-      PREFERRED_TERM = '300404670'
-      PLACE_TYPES = '300435109'
-      PREFERRED_PLACE_TYPE = '300460407'
-      PREFERRED_PARENT = '300449152'
-      ENGLISH = '300388277'
-      PINYIN = '300388118' # Chinese (transliterated Pinyin without tones)
-      WORLD_FACET = '300386699' # "facets": top-level classification of the TGN root
-      HIERARCHY_ROOT = '300387516' # "hierarchy roots": place type of the TGN root
-
-      TGN_ID = %r{/tgn/(\d+)\z}
-      AAT_ID = %r{/aat/(\d+)\z}
       NUMBER = '(-?\d*\.?\d+)'
       WKT_POINT = /\A\s*POINT\s*\(\s*#{NUMBER}\s+#{NUMBER}\s*\)\s*\z/i
       LEADING_DOT = /\A(-?)\./
+      private_constant :NUMBER, :WKT_POINT, :LEADING_DOT
 
       # @param document [Hash] parsed JSON-LD place document
       # @raise [ArgumentError] when +document+ is not a Hash
@@ -52,7 +42,7 @@ module Geomash
       # classification and with the hierarchy-root place type.
       # @return [Boolean]
       def world_root?
-        concept_ids(@document['classified_as']).include?(WORLD_FACET) || place_type_id == HIERARCHY_ROOT
+        concept_ids(@document['classified_as']).include?(Vocab::WORLD_FACET) || place_type_id == Vocab::HIERARCHY_ROOT
       end
 
       # @return [Hash, nil] +{ latitude:, longitude:, combined: }+ as strings
@@ -78,7 +68,7 @@ module Geomash
       # @return [String, nil] TGN id digits of the preferred parent, else the first parent
       def parent_id
         parents = list(:part_of).grep(Hash)
-        preferred = parents.find { |entry| concept_ids(entry['classified_as']).include?(PREFERRED_PARENT) }
+        preferred = parents.find { |entry| concept_ids(entry['classified_as']).include?(Vocab::PREFERRED_PARENT) }
         tgn_digits(preferred || parents.first)
       end
 
@@ -108,16 +98,11 @@ module Geomash
       end
 
       def aat_digits(concept)
-        digits(concept, AAT_ID)
+        Vocab.aat_id(concept['id']) if concept.is_a?(Hash)
       end
 
       def tgn_digits(entry)
-        digits(entry, TGN_ID)
-      end
-
-      def digits(entry, pattern)
-        uri = entry['id'] if entry.is_a?(Hash)
-        uri.is_a?(String) ? pattern.match(uri)&.captures&.first : nil
+        Vocab.tgn_id(entry['id']) if entry.is_a?(Hash)
       end
 
       def usable_text(value)
@@ -138,14 +123,14 @@ module Geomash
       end
 
       def preferred_term?(name)
-        (concept_ids(name['classified_as']) + assigned_ids(name)).include?(PREFERRED_TERM)
+        (concept_ids(name['classified_as']) + assigned_ids(name)).include?(Vocab::PREFERRED_TERM)
       end
 
       def language_rank(name)
         languages = concept_ids(name['language'])
-        if languages.include?(ENGLISH) then 0
+        if languages.include?(Vocab::ENGLISH) then 0
         elsif languages.empty? then 1
-        elsif languages.include?(PINYIN) then 2
+        elsif languages.include?(Vocab::PINYIN) then 2
         else 3
         end
       end
@@ -159,12 +144,12 @@ module Geomash
 
       def place_types
         list(:classified_as).select do |entry|
-          entry.is_a?(Hash) && aat_digits(entry) && concept_ids(entry['classified_as']).include?(PLACE_TYPES)
+          entry.is_a?(Hash) && aat_digits(entry) && concept_ids(entry['classified_as']).include?(Vocab::PLACE_TYPES)
         end
       end
 
       def preferred_place_type?(type)
-        assigned_ids(type).include?(PREFERRED_PLACE_TYPE)
+        assigned_ids(type).include?(Vocab::PREFERRED_PLACE_TYPE)
       end
     end
   end

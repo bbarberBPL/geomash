@@ -35,11 +35,8 @@ module Geomash
     class AncestorResolver
       MAX_DEPTH = 12
 
-      TGN_ID = %r{/tgn/(\d+)\z}
-      AAT_ID = %r{/aat/(\d+)\z}
       ENGLISH_TAG = /\Aen(-|\z)/i
-      HIERARCHY_ROOT_TYPE_ID = '300387516'
-      TOP_TYPE_IDS = [PlaceTypeMap::WORLD_TYPE_ID, HIERARCHY_ROOT_TYPE_ID].freeze
+      private_constant :ENGLISH_TAG
 
       # What SPARQL rows say about one ancestor.
       Node = Struct.new(:english, :labels, :types, :parents)
@@ -120,25 +117,27 @@ module Geomash
         bindings.each_with_object({}) do |row, nodes|
           next unless row.is_a?(Hash)
 
-          id = digits(row, 'ancestor', TGN_ID)
+          id = Vocab.tgn_id(column_value(row, 'ancestor'))
           next unless id
 
-          node = (nodes[id] ||= Node.new([], [], [], []))
-          add_unique(node.english, usable_text(row.dig('label_en', 'value')))
-          add_unique(node.labels, label_of(row['label']))
-          add_unique(node.types, digits(row, 'type', AAT_ID))
-          add_unique(node.parents, digits(row, 'parent', TGN_ID))
+          add_row(nodes[id] ||= Node.new([], [], [], []), row)
         end
+      end
+
+      def add_row(node, row)
+        add_unique(node.english, usable_text(row.dig('label_en', 'value')))
+        add_unique(node.labels, label_of(row['label']))
+        add_unique(node.types, Vocab.aat_id(column_value(row, 'type')))
+        add_unique(node.parents, Vocab.tgn_id(column_value(row, 'parent')))
       end
 
       def add_unique(list, value)
         list << value if value && !list.include?(value)
       end
 
-      def digits(row, column, pattern)
+      def column_value(row, column)
         value = row[column]
-        value = value['value'] if value.is_a?(Hash)
-        pattern.match(value.to_s)&.captures&.first
+        value.is_a?(Hash) ? value['value'] : value
       end
 
       def label_of(binding)
@@ -186,17 +185,17 @@ module Geomash
       end
 
       def top_of_hierarchy?(node)
-        node.types.intersect?(TOP_TYPE_IDS)
+        node.types.any? { |type| Vocab.top_type?(type) }
       end
 
       # Only distinct mapped keys are ambiguous: same-key duplicates and
       # unmapped types next to a mapped one are not.
       def ambiguous?(node, label)
-        node.parents.length > 1 || node.types.filter_map { |type| PlaceTypeMap.hier_key(type, label) }.uniq.length > 1
+        node.parents.length > 1 || node.types.filter_map { |type| Vocab.hier_key(type, label) }.uniq.length > 1
       end
 
       def mapped_or_first_type(node, label)
-        node.types.find { |type| PlaceTypeMap.hier_key(type, label) } || node.types.first
+        node.types.find { |type| Vocab.hier_key(type, label) } || node.types.first
       end
 
       # The node's own document knows its preferred parent and place type. If

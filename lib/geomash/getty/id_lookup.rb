@@ -24,21 +24,6 @@ module Geomash
       US_TGN_ID = '7012149'
       HO_CHI_MINH = 'Hồ Chí Minh'
 
-      COUNTRY_TYPES = %w[300128207].freeze
-      # State, national district.
-      US_STATE_TYPES = %w[300000776 300387081].freeze
-      # Province, region, department, ... as listed in the original lookup.
-      # (Inhabited places, 300008347, were left out on purpose: they matched two
-      # places for the 15th district of Vienna.)
-      OTHER_STATE_TYPES = %w[300000774 300000772 300235093 300135982 300387176 300387122
-                             300000776 300236112 300387506 300265612 300387081].freeze
-      CITY_TYPES = %w[300008347].freeze
-      NEIGHBORHOOD_TYPES = %w[300000745].freeze
-      # Second chance for a neighborhood: an inhabited place also counts.
-      NEIGHBORHOOD_OR_PLACE_TYPES = %w[300000745 300008347].freeze
-
-      PLACE_URL = 'https://data.getty.edu/vocab/tgn/%s'
-
       # How many parent steps a first-level division may be below its country.
       # This trades coverage for speed: walking every descendant of a whole
       # country timed out (45 s) on Getty's side for the United States, and even
@@ -52,6 +37,7 @@ module Geomash
       OTHER_STATE_DEPTH = 2
 
       DEPTH = { country: 1, state: 2, city: 3, neighborhood: 4 }.freeze
+      private_constant :US_TGN_ID, :HO_CHI_MINH, :US_STATE_DEPTH, :OTHER_STATE_DEPTH, :DEPTH
 
       def self.call(geo_hash)
         return unless geo_hash.respond_to?(:[]) && geo_hash.respond_to?(:key?)
@@ -87,7 +73,7 @@ module Geomash
       def find_country
         return if @country.nil?
 
-        id = search(@country, COUNTRY_TYPES)
+        id = search(@country, Vocab::COUNTRY_TYPES)
         remember(id, :country)
       end
 
@@ -96,7 +82,7 @@ module Geomash
       def find_state(country_id)
         return if @state.nil?
 
-        types, depth = us? ? [US_STATE_TYPES, US_STATE_DEPTH] : [OTHER_STATE_TYPES, OTHER_STATE_DEPTH]
+        types, depth = us? ? [Vocab::US_STATE_TYPES, US_STATE_DEPTH] : [Vocab::OTHER_STATE_TYPES, OTHER_STATE_DEPTH]
         state_id = remember(search(@state, types, within: country_id, max_depth: depth), :state)
         @differs = true if state_id.nil?
         state_id
@@ -113,7 +99,7 @@ module Geomash
 
         # Preferred label first, then any label: "Newton" is an alternate name
         # of Newtown in Massachusetts.
-        city_id = remember(search(@city, CITY_TYPES, within: parent), :city)
+        city_id = remember(search(@city, Vocab::CITY_TYPES, within: parent), :city)
         @differs = true if city_id.nil?
         city_id
       end
@@ -121,11 +107,11 @@ module Geomash
       def find_neighborhood(country_id, state_id, city_id)
         return if @neighborhood.nil? || city_id.nil?
 
-        id = search(@neighborhood, NEIGHBORHOOD_TYPES, within: city_id)
+        id = search(@neighborhood, Vocab::NEIGHBORHOOD_TYPES, within: city_id)
         # Once more without the city, on the preferred label only, with
         # inhabited places allowed.
-        id ||= search(@neighborhood, NEIGHBORHOOD_OR_PLACE_TYPES, within: state_id || country_id,
-                                                                  any_label: false)
+        broader = state_id || country_id
+        id ||= search(@neighborhood, Vocab::NEIGHBORHOOD_OR_PLACE_TYPES, within: broader, any_label: false)
         @differs = true if remember(id, :neighborhood).nil?
       end
 
@@ -157,7 +143,7 @@ module Geomash
 
         rows.each do |row|
           value = row['id']['value'].to_s if row.is_a?(Hash) && row['id'].is_a?(Hash)
-          return value if value&.match?(/\A\d+\z/)
+          return value if Vocab.numeric_id?(value)
         end
         nil
       end
@@ -166,7 +152,7 @@ module Geomash
       def remember(id, level)
         return if id.nil?
 
-        @result = { id: id, rdf: format(PLACE_URL, id), parse_depth: DEPTH.fetch(level) }
+        @result = { id: id, rdf: Vocab.place_url(id), parse_depth: DEPTH.fetch(level) }
         id
       end
 
