@@ -11,6 +11,18 @@ module Geomash
 
     # Getty has no record for the requested id.
     class NotFoundError < Error; end
+
+    # Internal signal for a 3xx answer, always rescued inside Client. It carries
+    # the Location value for the caller to inspect, never to report.
+    class Redirected < Error
+      attr_reader :location
+
+      def initialize(message, location)
+        super(message)
+        @location = location
+      end
+    end
+    private_constant :Redirected
   end
 end
 

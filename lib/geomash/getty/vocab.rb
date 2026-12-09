@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'uri'
+
 module Geomash
   module Getty
     # The identifiers and URI shapes of Getty's vocabularies (AAT concepts and
@@ -126,6 +128,19 @@ module Geomash
       # @param id [String] a numeric TGN id
       def self.place_url(id)
         "#{PLACE_URL_PREFIX}#{id}"
+      end
+
+      # The inverse of +place_url+: the TGN id digits when +url+ is exactly the
+      # public place URL of one id (https, data.getty.edu, no userinfo, port,
+      # query or fragment), nil for anything else.
+      # @param url [String, nil]
+      def self.place_url_id(url)
+        return unless url.is_a?(String) && URI.parse(url).is_a?(URI::HTTPS)
+
+        id = tgn_id(url)
+        id if id && url == place_url(id)
+      rescue URI::Error
+        nil
       end
 
       # True for the place types of the top of the TGN hierarchy (World facet or

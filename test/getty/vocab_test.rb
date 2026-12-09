@@ -114,6 +114,20 @@ class GettyVocabTest < ActiveSupport::TestCase
     assert_equal 'https://data.getty.edu/vocab/tgn/7013445', Vocab.place_url('7013445')
   end
 
+  test 'place_url_id accepts exactly the public place URL of an id' do
+    assert_equal '2', Vocab.place_url_id('https://data.getty.edu/vocab/tgn/2')
+    assert_equal '7013445', Vocab.place_url_id(Vocab.place_url('7013445'))
+  end
+
+  test 'place_url_id rejects every other shape' do
+    ['http://data.getty.edu/vocab/tgn/2', '/vocab/tgn/2', 'https://data.getty.edu/vocab/tgn/2?x=1',
+     'https://data.getty.edu/vocab/tgn/2#f', 'https://data.getty.edu:8443/vocab/tgn/2',
+     'https://u@data.getty.edu/vocab/tgn/2', 'https://other.example/vocab/tgn/2',
+     'https://data.getty.edu/vocab/aat/2', 'https://data.getty.edu/vocab/tgn/2 ', '%%%', '', nil, 2].each do |url|
+      assert_nil Vocab.place_url_id(url), url.inspect
+    end
+  end
+
   test 'top_type? is true for the World facet and the hierarchy root only' do
     assert Vocab.top_type?('300386699')
     assert Vocab.top_type?('300387516')
