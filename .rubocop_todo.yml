@@ -14,13 +14,6 @@ Gemspec/RequireMFA:
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).
-# Configuration parameters: IndentationWidth.
-Layout/AssignmentIndentation:
-  Exclude:
-    - 'lib/geomash/constants.rb'
-
-# Offense count: 1
-# This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: AllowForAlignment, IndentationWidth.
 Layout/CommentIndentation:
   Exclude:
@@ -42,11 +35,10 @@ Layout/EmptyLineBetweenDefs:
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 11
+# Offense count: 10
 # This cop supports safe autocorrection (--autocorrect).
 Layout/EmptyLines:
   Exclude:
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
@@ -82,22 +74,6 @@ Layout/ExtraSpacing:
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 2
-# This cop supports safe autocorrection (--autocorrect).
-# Configuration parameters: EnforcedStyle, IndentationWidth.
-# SupportedStyles: special_inside_parentheses, consistent, align_brackets
-Layout/FirstArrayElementIndentation:
-  Exclude:
-    - 'lib/geomash/constants.rb'
-
-# Offense count: 1
-# This cop supports safe autocorrection (--autocorrect).
-# Configuration parameters: EnforcedStyle, IndentationWidth.
-# SupportedStyles: special_inside_parentheses, consistent, align_braces
-Layout/FirstHashElementIndentation:
-  Exclude:
-    - 'lib/geomash/constants.rb'
-
 # Offense count: 9
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: AllowMultipleStyles, EnforcedHashRocketStyle, EnforcedColonStyle, EnforcedLastArgumentHashStyle.
@@ -125,21 +101,19 @@ Layout/IndentationWidth:
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 106
+# Offense count: 101
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: AllowDoxygenCommentStyle, AllowGemfileRubyComment, AllowRBSInlineAnnotation, AllowSteepAnnotation, AllowYARDCommentBlockSeparator.
 Layout/LeadingCommentSpace:
   Exclude:
     - 'lib/geomash.rb'
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
-    - 'lib/geomash/town_lookup.rb'
     - 'test/geomash_test.rb'
     - 'test/standardizer_test.rb'
 
-# Offense count: 43
+# Offense count: 44
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: Max, AllowHeredoc, AllowURI, AllowQualifiedName, URISchemes, AllowRBSInlineAnnotation, AllowCopDirectives, AllowedPatterns, SplitStrings.
 # URISchemes: http, https
@@ -169,7 +143,7 @@ Layout/SpaceAroundEqualsInParameterDefault:
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 36
+# Offense count: 20
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: AllowForAlignment, EnforcedStyleForExponentOperator, EnforcedStyleForRationalLiterals.
 # SupportedStylesForExponentOperator: space, no_space
@@ -177,7 +151,6 @@ Layout/SpaceAroundEqualsInParameterDefault:
 Layout/SpaceAroundOperators:
   Exclude:
     - 'lib/geomash.rb'
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
@@ -200,14 +173,13 @@ Layout/SpaceInsideBlockBraces:
   Exclude:
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 798
+# Offense count: 6
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: EnforcedStyle, EnforcedStyleForEmptyBraces.
 # SupportedStyles: space, no_space, compact
 # SupportedStylesForEmptyBraces: space, no_space
 Layout/SpaceInsideHashLiteralBraces:
   Exclude:
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/parser.rb'
 
 # Offense count: 3
@@ -263,11 +235,10 @@ Metrics/BlockNesting:
   Exclude:
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 3
+# Offense count: 2
 # Configuration parameters: CountComments, Max, CountAsOne.
 Metrics/ClassLength:
   Exclude:
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
 
@@ -432,12 +403,11 @@ Style/ConditionalAssignment:
   Exclude:
     - 'lib/geomash/parser.rb'
 
-# Offense count: 6
+# Offense count: 5
 # Configuration parameters: AllowedConstants.
 Style/Documentation:
   Exclude:
     - 'lib/geomash.rb'
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
@@ -456,14 +426,13 @@ Style/ExpandPathArguments:
   Exclude:
     - 'geomash.gemspec'
 
-# Offense count: 2
+# Offense count: 1
 # This cop supports unsafe autocorrection (--autocorrect-all).
 # Configuration parameters: EnforcedStyle.
 # SupportedStyles: always, always_true, never
 Style/FrozenStringLiteralComment:
   Exclude:
     - 'test/standardizer_test.rb'
-    - 'test/town_lookup_test.rb'
 
 # Offense count: 3
 # This cop supports safe autocorrection (--autocorrect).
@@ -474,14 +443,13 @@ Style/GuardClause:
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
 
-# Offense count: 822
+# Offense count: 31
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: EnforcedStyle, EnforcedShorthandSyntax, UseHashRocketsWithSymbolValues, PreferHashRocketsForNonAlnumEndingSymbols.
 # SupportedStyles: ruby19, hash_rockets, no_mixed_keys, ruby19_no_mixed_keys
 # SupportedShorthandSyntax: always, never, either, consistent, either_consistent
 Style/HashSyntax:
   Exclude:
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/parser.rb'
 
 # Offense count: 10
@@ -499,14 +467,6 @@ Style/MultipleComparison:
   Exclude:
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
-
-# Offense count: 1
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: EnforcedStyle, Recursive.
-# SupportedStyles: literals, strict
-Style/MutableConstant:
-  Exclude:
-    - 'lib/geomash/constants.rb'
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).
@@ -555,13 +515,12 @@ Style/PreferredHashMethods:
   Exclude:
     - 'lib/geomash/geonames.rb'
 
-# Offense count: 12
+# Offense count: 10
 # This cop supports unsafe autocorrection (--autocorrect-all).
 # Configuration parameters: Methods.
 Style/RedundantArgument:
   Exclude:
     - 'lib/geomash/standardizer.rb'
-    - 'lib/geomash/town_lookup.rb'
 
 # Offense count: 2
 # This cop supports safe autocorrection (--autocorrect).
@@ -649,14 +608,13 @@ Style/StringConcatenation:
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
 
-# Offense count: 815
+# Offense count: 41
 # This cop supports safe autocorrection (--autocorrect).
 # Configuration parameters: EnforcedStyle, ConsistentQuotesInMultiline.
 # SupportedStyles: single_quotes, double_quotes
 Style/StringLiterals:
   Exclude:
     - 'geomash.gemspec'
-    - 'lib/geomash/constants.rb'
     - 'lib/geomash/geonames.rb'
     - 'lib/geomash/parser.rb'
     - 'lib/geomash/standardizer.rb'
