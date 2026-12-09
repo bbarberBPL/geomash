@@ -14,6 +14,8 @@ Hash keys and shape are unchanged.
 |---|---|---|---|---|
 | `TGN.tgn_id_from_geo_hash` result | `:rdf` | `https://vocab.getty.edu/tgn/<id>.rdf` | `https://data.getty.edu/vocab/tgn/<id>` | The old `.rdf` URL now answers 404 (checked with one HEAD request on 2026-12-08). The new URL is the place's JSON-LD document, the one `get_tgn_data` reads. The key is unchanged; callers that follow the URL get JSON-LD instead of RDF/XML. |
 
+| `TownLookup.state_town_lookup('MA', 'Wareham')` | returned TGN id | `2050814` (Ware) | `2050815` (Wareham) | The old code ranked matches by word count and a tie went to the first town in the list, so Ware beat Wareham. The longest matching name now wins ("East Boston" over "Boston"). |
+
 ## Unmatched ID lookups
 
 None. All 17 TGN ids the old `test/geomash_test.rb` expected (7007517, 2049596,

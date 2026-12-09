@@ -46,7 +46,7 @@ further details.
 
 ## Development setup and tests
 
-Geomash is a plain Ruby gem (Ruby >= 3.3); Rails is optional.
+Geomash is a plain Ruby gem (Ruby >= 3.3, developed on 3.4; CI runs 3.3 and 3.4); Rails is optional.
 
 ```
 bundle install

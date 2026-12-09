@@ -156,7 +156,8 @@ It is safe to leave on without a configured geocoder cache.
 
 0.6.0 is a breaking release.
 
-* **Requirements:** Ruby >= 3.3 and ActiveSupport 7.2 or newer (Rails is optional; 7.2 through 8.1 are tested).
+* **Requirements:** Ruby >= 3.3 (3.4 is the development default and loads without warnings) and ActiveSupport 7.2 or newer (Rails is optional; 7.2 through 8.1 are tested).
+* **stringex is no longer a dependency.** Accent folding for comparisons now lives in `Geomash::Text.ascii`.
 * **TGN now uses Getty's current endpoints** (Linked Art and SPARQL at `data.getty.edu`) instead of the old TGN
   vocabulary files. The shape of the hashes is unchanged, but values come from Getty's current data, so some
   labels, parents and coordinates may differ from what 0.5.x returned (for example a region's preferred name, or the

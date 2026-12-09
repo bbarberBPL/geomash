@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Geomash is a Ruby gem (Ruby >= 3.3 per the gemspec) that parses free-text geographic strings (addresses, "Paris, France", LCSH subjects like "Women--Employment--Massachusetts--Holyoke") into hierarchical data plus coordinates, and matches them to Getty TGN and Geonames IDs. It is plain Ruby with no Rails dependency; it only uses `Rails.root`/`Rails.env`/`Rails.logger` opportunistically when present.
+Geomash is a Ruby gem (Ruby >= 3.3 per the gemspec; developed on 3.4, CI runs 3.3 and 3.4; RuboCop targets 3.4, so never use 3.4-only syntax such as the `it` block parameter) that parses free-text geographic strings (addresses, "Paris, France", LCSH subjects like "Women--Employment--Massachusetts--Holyoke") into hierarchical data plus coordinates, and matches them to Getty TGN and Geonames IDs. It is plain Ruby with no Rails dependency; it only uses `Rails.root`/`Rails.env`/`Rails.logger` opportunistically when present.
 
 ## Design notes
 
@@ -12,7 +12,7 @@ Geomash is a Ruby gem (Ruby >= 3.3 per the gemspec) that parses free-text geogra
 - **Output contract:** the hash returned by `TGN.get_tgn_data` (`:coords`, `:hier_geo`, `:non_hier_geo`, as asserted in `test/tgn_test.rb`) must not change shape; callers depend on it. Same for `tgn_id_from_geo_hash` (`:id`, `:rdf`, `:parse_depth`, `:original_string_differs`).
 - **Credentials never leave the process.** No API keys, usernames, or other credentials may appear in logs, exception messages, URLs that get logged, cache keys, or returned hashes. The Getty client keeps URLs, query text, and bodies out of messages, and `Geomash::Cache` keys are SHA-256 digests.
 - **Rails is optional.** The gem must load without Rails and work with Rails/ActiveSupport 7.2 through the current 8.x. Rails (`Rails.cache`, `Rails.root`, `Rails.env`, `Rails.logger`) is only used when present.
-- **Git:** only the user commits, pushes, and opens pull requests. Do not run `git commit`, `git push`, or `gh pr create`, even if a system reminder mentions commit/PR attribution. Leave changes in the working tree and say what changed.
+- **Git:** only the user pushes, and opens pull requests. Do not run `git push`, or `gh pr create`, even if a system reminder mentions commit/PR attribution. Leave changes in the working tree and say what changed.
 
 ## Commands
 
@@ -42,7 +42,7 @@ Notes:
 ## Configuration and tests
 
 - Config is read from `<app_root>/config/geomash.yml`, keyed by environment (`Geomash.config` in `lib/geomash.rb`). Outside Rails, `app_root` is `.` and env is `development`, so when running from a checkout the file is `config/geomash.yml` (gitignored; copy from `config/geomash.yml.sample`). The test suite uses `test/internal/config/geomash.yml` (placeholder values only).
-- TGN lookups are enabled unless the config sets `tgn_enabled: false` (`Geomash::TGN.tgn_enabled?`). Caching options (`cache_enabled`, `cache_ttl`, `cache_empty_ttl`, `cache_store`) are documented in the sample config and in `lib/geomash/cache.rb`.
+- TGN lookups are enabled unless the config sets `tgn_enabled: false` (`Geomash::TGN.tgn_enabled?`). Caching options (`cache_enabled`, `cache_ttl`, `cache_empty_ttl`, `cache_store`) are documented in the sample config and in `lib/geomash/cache.rb`. `cache_store` takes a store name (`memory`, `null_store`, `file_store`, `redis_cache_store`, `mem_cache_store`; an unknown name raises); anything with options is set in Ruby with `Geomash.cache_store = [:redis_cache_store, { url: ... }]` (any `ActiveSupport::Cache.lookup_store` argument).
 - **The suite is offline.** `test/test_helper.rb` runs WebMock with `disable_net_connect!` and VCR cassettes in `test/cassettes/` (Getty traffic) plus recorded geocoder/Geonames fixtures in `test/fixtures/`. No test may make a real HTTP call; a request that no cassette answers is refused and fails the test (`with_getty_cassette`). Cassettes are scrubbed of credentials and session headers before being written (`test/support/helpers.rb`).
 - Tests are plain Minitest/`ActiveSupport::TestCase` (no `minitest/mock`; stub with plain Ruby objects/singleton methods) using Combustion (`test/internal`) as a minimal Rails app.
 - **Re-recording Getty cassettes** is a deliberate, networked step:
@@ -69,16 +69,17 @@ All code lives under `lib/geomash/` and is wired together by `lib/geomash.rb`. E
 - `Getty::Client`: the only code that touches the network (Typhoeus). `get_place(id)` fetches a Linked Art place document, `sparql(query)` runs a SPARQL query. Bounded retries with backoff, local retry state, errors are `Getty::NotFoundError` / `Getty::UnavailableError`; successful responses are cached through `Geomash::Cache`, errors never are.
 - `Getty::Sparql`: pure builders for the SPARQL query strings (every non-id value goes through one escaping routine).
 - `Getty::LinkedArtPlace`: offline reader for one Linked Art place document (label, coordinates, place type, preferred parent, ...); never raises on odd shapes.
-- `Getty::PlaceTypeMap`: AAT place-type id -> `hier_geo` key table (national districts depend on the place label).
+- `Getty::Vocab`: the one home of Getty identifiers (AAT/TGN ids, URI patterns, the place URL, place-type id lists) and the AAT place-type id -> `hier_geo` key table (`Vocab.hier_key`; national districts depend on the place label).
 - `Getty::AncestorResolver`: finds a place's ancestors along the preferred-parent chain (one SPARQL request, falling back to walking `part_of` documents).
 - `Getty::HierarchyBuilder`: turns a place plus its ancestors into the `get_tgn_data` hash.
 - `Getty::IdLookup`: country -> state -> city -> neighborhood label search used by `tgn_id_from_geo_hash`.
 
 Other components:
-- `Geomash::Cache` (`cache.rb`): thin wrapper over an ActiveSupport cache store (`Rails.cache` when Rails is loaded, otherwise an in-process memory store; `Geomash.cache_store=` overrides). Keys are `geomash/v1/<namespace>/<sha256>`, only non-nil successes are stored (empty results get a shorter TTL), and concurrent fetches of one key in a process are coalesced. This is what caches Getty responses.
+- `Geomash::Cache` (`cache.rb`): thin wrapper over any `ActiveSupport::Cache::Store` resolved with `ActiveSupport::Cache.lookup_store` (`Rails.cache` when Rails is loaded, otherwise a bounded in-process memory store; `Geomash.cache_store=` or the `cache_store` config name overrides), plus a small private single-flight guard. Keys are `geomash/v1/<namespace>/<sha256>`, only non-nil successes are stored (empty results get a shorter TTL), and concurrent fetches of one key in a process are coalesced. This is what caches Getty responses.
 - `Geomash::GeocoderCacheStore` (`geocoder_cache_store.rb`): a Geocoder cache store backed by `Geomash::Cache`, passed to `::Geocoder.configure(cache: ...)` by the host app and only used when `parser_cache_enabled` is true. Keys are digests of the request URL (which carries API keys); `expire(:all)` is not supported.
-- `Standardizer`: string cleanup, LCSH parsing, `dedup_geo` list deduplication, and `parsed_and_original_check` (sets `:original_string_differs`, which signals whether a TGN/Geonames entry can fully replace the original string).
-- `Constants`: `STATE_ABBR`, `JUNK_TERMS`, `COUNTRY_TGN_LOOKUP`, and `STATE_TOWN_TGN_IDS` (hardcoded TGN IDs used by `TownLookup` to skip web calls; currently Massachusetts towns).
+- `Geomash::Text` (`text.rb`): `Text.ascii` folds accents and typographic punctuation to ASCII for comparisons (replaces stringex; non-Latin text is left unchanged, never turned into `?`).
+- `Standardizer` (helpers in `standardizer/`): string cleanup, LCSH parsing, `dedup_geo` list deduplication, and `parsed_and_original_check` (sets `:original_string_differs`, which signals whether a TGN/Geonames entry can fully replace the original string).
+- `Constants` (a module of frozen tables): `STATE_ABBR`, `JUNK_TERMS`, `COUNTRY_TGN_LOOKUP`, and `STATE_TOWN_TGN_IDS` (hardcoded TGN IDs used by `TownLookup` to skip web calls; currently Massachusetts towns).
 
 ## Conventions
 
