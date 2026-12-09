@@ -113,7 +113,7 @@ module Geomash
         else
           country_lookup = ISO3166::Country.find_country_by_any_name(geo_hash[:country_part])
           if country_lookup.blank?
-            Rails.logger.warn("WARNING [Geomash]: Could not find Country in geonames for: #{geo_hash[:country_part]}")
+            Geomash.logger&.warn("WARNING [Geomash]: Could not find Country in geonames for: #{geo_hash[:country_part]}")
             country_code = ''
           else
             country_code = country_lookup.alpha2
@@ -127,7 +127,10 @@ module Geomash
 
         parsed_xml = Nokogiri::XML(geonames_response.body)
 
-        raise "geonames status error message of: #{parsed_xml.to_s}" if parsed_xml.xpath("//status").present?
+        # Generic text only: never the response body or the account name.
+        status = parsed_xml.at_xpath('//status')
+        code = status['value'].to_s[/\A\d+\z/] if status
+        raise "Geonames returned an error status#{" (code #{code})" if code}" if status
 
         #This is ugly and needs to be redone to achieve better recursive...
         current_count = parsed_xml.xpath("//totalResultsCount")

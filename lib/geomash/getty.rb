@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+
+module Geomash
+  # Access to Getty's Linked Art / SPARQL service.
+  module Getty
+    # Base class for everything Getty-related that can go wrong.
+    class Error < StandardError; end
+
+    # Retries were exhausted, or Getty answered with a non-retryable failure.
+    class UnavailableError < Error; end
+
+    # Getty has no record for the requested id.
+    class NotFoundError < Error; end
+  end
+end
+
+require 'geomash/getty/client'
+require 'geomash/getty/hierarchy_builder'
+require 'geomash/getty/linked_art_place'
+require 'geomash/getty/place_type_map'
+require 'geomash/getty/ancestor_resolver'
+require 'geomash/getty/sparql'
+require 'geomash/getty/id_lookup'

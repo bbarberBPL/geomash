@@ -26,6 +26,33 @@ module Geomash
       Geomash.config[:timeout]
     end
 
+    # The Geocoder lookup parse_google_api configures (see there).
+    def self.google_lookup_name
+      google_premier != ['key', 'client', 'channel'] ? :google_premier : :google
+    end
+
+    # Removes the cached response for +term+ from the Geocoder cache of lookup
+    # +lookup_name+. A no-op unless parser_cache_enabled is set or when the
+    # host app configured no Geocoder cache.
+    #
+    # Geocoder stores a response under the lookup's own cache key (the request
+    # URL without api key / token params), not under Query#url, so that exact
+    # key is asked of the lookup. #cache_key is private API of geocoder 1.8.x
+    # (a lookup subclass may override it, e.g. google_premier), hence #send.
+    #
+    # Runs inside rescue blocks, so a failure here is logged generically and
+    # never replaces the error being handled.
+    def self.expire_cached(lookup_name, term)
+      return unless cache_enabled
+
+      lookup = ::Geocoder::Lookup.get(lookup_name)
+      lookup.cache&.expire(lookup.send(:cache_key, ::Geocoder::Query.new(term)))
+    rescue StandardError
+      Geomash.logger&.warn('Geocoder cache entry could not be expired')
+      nil
+    end
+    private_class_method :expire_cached
+
     # NOTE: Limited to only looking at United States places...
     def self.parse_bing_api(term, parse_term_flag=false)
       return_hash = {}
@@ -56,13 +83,13 @@ module Geomash
       begin
         bing_api_result = Geocoder.search(term)
       rescue SocketError => e
-        Geocoder::Lookup.get(:bing).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:bing, term) #Expire this entry
         retry unless (retry_count -= 1).zero?
       rescue Geocoder::OverQueryLimitError => e
-        Geocoder::Lookup.get(:bing).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:bing, term) #Expire this entry
         raise e
       rescue Exception => e
-        Geocoder::Lookup.get(:bing).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:bing, term) #Expire this entry
         raise e
       end
 
@@ -127,13 +154,13 @@ module Geomash
       begin
         mapquest_api_result = Geocoder.search(term)
       rescue SocketError => e
-        Geocoder::Lookup.get(:mapquest).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:mapquest, term) #Expire this entry
         retry unless (retry_count -= 1).zero?
       rescue Geocoder::OverQueryLimitError => e
-        Geocoder::Lookup.get(:mapquest).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:mapquest, term) #Expire this entry
         raise e
       rescue Exception => e
-        Geocoder::Lookup.get(:mapquest).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(:mapquest, term) #Expire this entry
         raise e
       end
 
@@ -202,13 +229,13 @@ module Geomash
       begin
         google_api_result = ::Geocoder.search(term)
       rescue SocketError => e
-        Geocoder::Lookup.get(:google).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(google_lookup_name, term) #Expire this entry
         retry unless (retry_count -= 1).zero?
       rescue Geocoder::OverQueryLimitError => e
-        Geocoder::Lookup.get(:google).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(google_lookup_name, term) #Expire this entry
         raise e
       rescue Exception => e
-        Geocoder::Lookup.get(:google).cache.expire(Geocoder::Query.new(term).url) if self.cache_enabled #Expire this url
+        expire_cached(google_lookup_name, term) #Expire this entry
         raise e
       end
 

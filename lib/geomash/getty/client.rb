@@ -1,0 +1,174 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'typhoeus'
+
+module Geomash
+  module Getty
+    # The only code that talks to Getty over the network.
+    #
+    # Stateless: every call builds its own request and keeps its retry state in
+    # local variables, so it is safe to call from any number of threads.
+    # Successful responses are cached through Geomash::Cache; errors never are.
+    # Nothing that could identify a request (URL, query text, body, headers)
+    # is ever put in an exception message or a log line.
+    class Client
+      PLACE_URL = 'https://data.getty.edu/vocab/tgn/%s'
+      SPARQL_URL = 'https://data.getty.edu/vocab/sparql'
+
+      MAX_ATTEMPTS = 3
+      BASE_DELAY = 0.5
+      MAX_DELAY = 8.0
+      TIME_BUDGET = 30.0
+      TIMEOUT = 20
+      # Label searches over a large part of the tree can take tens of seconds.
+      SPARQL_TIMEOUT = 45
+      CONNECT_TIMEOUT = 10
+      RETRYABLE_STATUSES = [429, 502, 503, 504].freeze
+      DEFAULT_SLEEPER = ->(seconds) { Kernel.sleep(seconds) }
+
+      GENERIC_FAILURE = 'Getty request failed (unexpected error)'
+      INVALID_JSON = 'Getty response was invalid JSON'
+
+      PLACE_ACCEPT = 'application/ld+json'
+      SPARQL_ACCEPT = 'application/sparql-results+json'
+      USER_AGENT = "geomash/#{Geomash::VERSION}".freeze
+      ID_PATTERN = /\A\d+\z/
+      RETRY_AFTER_PATTERN = /\A\d+\z/
+
+      # Stored (briefly) in place of a document Getty does not have, so repeated
+      # lookups of a missing id do not hit Getty every time.
+      NOT_FOUND_KEY = '__geomash_not_found__'
+      NOT_FOUND_MARKER = { NOT_FOUND_KEY => true }.freeze
+      PLACE_EMPTY = ->(value) { value.key?(NOT_FOUND_KEY) }
+      SPARQL_EMPTY = lambda { |value|
+        results = value['results']
+        bindings = results['bindings'] if results.is_a?(Hash)
+        !bindings.is_a?(Array) || bindings.empty?
+      }
+      private_constant :ID_PATTERN, :RETRY_AFTER_PATTERN, :NOT_FOUND_KEY, :NOT_FOUND_MARKER,
+                       :PLACE_EMPTY, :SPARQL_EMPTY
+
+      class << self
+        # Returns the parsed JSON-LD place document for a TGN id.
+        # Raises ArgumentError for a non-numeric id (no request is made),
+        # NotFoundError on 404 and UnavailableError for any other failure.
+        def get_place(tgn_id, sleeper: DEFAULT_SLEEPER)
+          id = tgn_id.to_s
+          raise ArgumentError, 'TGN id must be numeric' unless ID_PATTERN.match?(id)
+
+          document = Cache.fetch('getty/place', id, empty: PLACE_EMPTY) do
+            fetch_place(id, sleeper)
+          end
+          raise NotFoundError, 'Getty place not found' if PLACE_EMPTY.call(document)
+
+          document
+        end
+
+        # Returns the parsed sparql-results+json document for a query.
+        # Raises UnavailableError on any failure.
+        def sparql(query, sleeper: DEFAULT_SLEEPER)
+          Cache.fetch('getty/sparql', query, empty: SPARQL_EMPTY) do
+            parse_json(request(:post, SPARQL_URL, SPARQL_ACCEPT, { query: query }, sleeper, SPARQL_TIMEOUT))
+          end
+        rescue NotFoundError
+          raise UnavailableError, 'Getty request failed (HTTP 404)', cause: nil
+        end
+
+        private
+
+        def fetch_place(id, sleeper)
+          parse_json(request(:get, format(PLACE_URL, id), PLACE_ACCEPT, nil, sleeper))
+        rescue NotFoundError
+          NOT_FOUND_MARKER
+        end
+
+        # Runs one logical request with bounded retries. All retry state is
+        # local to this call.
+        def request(method, url, accept, body, sleeper, timeout = TIMEOUT)
+          attempt = 0
+          started_at = now
+
+          loop do
+            attempt += 1
+            response = perform(method, url, accept, body, timeout)
+            return response if success?(response)
+
+            raise NotFoundError, 'Getty place not found' if response.code == 404
+
+            failure = failure_message(response)
+            Geomash.logger&.warn("Getty request failed: status=#{status_label(response)}")
+            delay = retry_delay(response, attempt)
+            raise UnavailableError, failure unless retry?(response, attempt, delay, now - started_at)
+
+            sleeper.call(delay)
+          end
+        end
+
+        def perform(method, url, accept, body, timeout)
+          options = { method: method, headers: { 'Accept' => accept, 'User-Agent' => USER_AGENT },
+                      timeout: timeout, connecttimeout: CONNECT_TIMEOUT, followlocation: false }
+          options[:body] = body if body
+          Typhoeus::Request.new(url, options).run
+        rescue StandardError
+          # Whatever the HTTP layer raised may quote the URL, options or body.
+          raise UnavailableError, GENERIC_FAILURE, cause: nil
+        end
+
+        def success?(response)
+          (200..299).cover?(response.code)
+        end
+
+        def retry?(response, attempt, delay, elapsed)
+          retryable?(response) && attempt < MAX_ATTEMPTS && delay <= MAX_DELAY && elapsed + delay <= TIME_BUDGET
+        end
+
+        def retryable?(response)
+          response.code.zero? || RETRYABLE_STATUSES.include?(response.code)
+        end
+
+        # Retry-After in whole seconds wins; a value above MAX_DELAY is returned
+        # as it is, so the caller gives up rather than retrying early. Anything
+        # else (including the HTTP-date form) falls back to exponential backoff
+        # with jitter.
+        def retry_delay(response, attempt)
+          retry_after = response.headers && response.headers['Retry-After'].to_s.strip
+          return retry_after.to_f if retry_after && RETRY_AFTER_PATTERN.match?(retry_after)
+
+          [BASE_DELAY * (2**(attempt - 1)), MAX_DELAY].min * (0.5 + (rand / 2))
+        end
+
+        def failure_message(response)
+          return "Getty request failed (HTTP #{response.code})" if response.code.positive?
+
+          "Getty request failed (#{response.timed_out? ? 'timeout' : 'connection error'})"
+        end
+
+        def status_label(response)
+          return response.code if response.code.positive?
+
+          response.timed_out? ? 'timeout' : 'connection_error'
+        end
+
+        def parse_json(response)
+          document = decode(response.body.to_s)
+          raise UnavailableError, INVALID_JSON unless document.is_a?(Hash)
+
+          document
+        end
+
+        # Any parser failure (malformed or invalidly encoded body) is reported
+        # generically; the parser's own message can quote the body.
+        def decode(body)
+          JSON.parse(body)
+        rescue StandardError
+          raise UnavailableError, INVALID_JSON, cause: nil
+        end
+
+        def now
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        end
+      end
+    end
+  end
+end

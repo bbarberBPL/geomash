@@ -1,4 +1,5 @@
 development:
+  #NOTE: false really disables TGN lookups (get_tgn_data and tgn_id_from_geo_hash return nil without any request). Omitted means enabled.
   tgn_enabled: true
   geonames_username: <username>
   #NOTE: Mapquest is super unreliable on its matches...
@@ -13,12 +14,14 @@ development:
     - client
     - channel
   timeout: 7
-  parser_cache_enabled: false #See Readme before enabling this
-  blazegraph: #See README
-    - url
-    - tgn_context
-    - aat_context
+  parser_cache_enabled: false #see README (Optional caching) before enabling this
+  #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
+  cache_enabled: true #only the literal false disables caching
+  cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
+  cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)
+  cache_store: rails #memory forces the in-process store; anything else uses Rails.cache when available
 test: &TEST_
+  #NOTE: false disables TGN lookups; omitted means enabled.
   tgn_enabled: true
   geonames_username: <username>
   #NOTE: Mapquest is super unreliable on its matches...
@@ -33,12 +36,14 @@ test: &TEST_
     - client
     - channel
   timeout: 7
-  parser_cache_enabled: false #See Readme before enabling this
-  blazegraph: #See README
-    - url
-    - tgn_context
-    - aat_context
+  parser_cache_enabled: false #see README (Optional caching) before enabling this
+  #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
+  cache_enabled: true #only the literal false disables caching
+  cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
+  cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)
+  cache_store: rails #memory forces the in-process store; anything else uses Rails.cache when available
 production:
+  #NOTE: false disables TGN lookups; omitted means enabled.
   tgn_enabled: true
   geonames_username: <username>
   #NOTE: Mapquest is super unreliable on its matches...
@@ -53,8 +58,9 @@ production:
     - client
     - channel
   timeout: 7
-  parser_cache_enabled: false #See Readme before enabling this
-  blazegraph: #See README
-    - url
-    - tgn_context
-    - aat_context
+  parser_cache_enabled: false #see README (Optional caching) before enabling this
+  #NOTE: Caching of Getty responses and of the geocoder cache store (all optional). Uses Rails.cache when Rails is loaded, otherwise an in-process memory store.
+  cache_enabled: true #only the literal false disables caching
+  cache_ttl: 604800 #seconds a Getty response or geocoder response is cached (7 days)
+  cache_empty_ttl: 3600 #seconds an empty (no match) result is cached (1 hour)
+  cache_store: rails #memory forces the in-process store; anything else uses Rails.cache when available

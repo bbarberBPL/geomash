@@ -13,19 +13,36 @@ require 'active_support/core_ext/enumerable'
 require 'active_support/core_ext/hash'
 
 module Geomash
+  require 'geomash/version'
+  require 'geomash/cache'
+  require 'geomash/geocoder_cache_store'
+  require 'geomash/getty'
   require 'geomash/constants'
   require 'geomash/parser'
   require 'geomash/standardizer'
   require 'geomash/tgn'
   require 'geomash/geonames'
   require 'geomash/town_lookup'
-  require 'geomash/autoexpire_cache_dalli'
-  require 'geomash/autoexpire_cache_redis'
 
-  def self.config
-    @config ||= YAML::load(File.open(config_path))[env]
-      .with_indifferent_access
+  # Rails.logger when Rails is loaded, otherwise nil (callers use `&.`).
+  def self.logger
+    Rails.logger if defined?(Rails) && Rails.respond_to?(:logger)
   end
+
+  # Settings for the current env from config/geomash.yml. A missing file (or
+  # an env section absent from it) yields an empty config so every setting
+  # falls back to its default; a malformed file still raises.
+  def self.config
+    @config ||= load_config
+  end
+
+  def self.load_config
+    return {}.with_indifferent_access unless File.file?(config_path)
+
+    settings = YAML.safe_load_file(config_path, aliases: true, permitted_classes: [Symbol])
+    (settings || {}).fetch(env.to_s, nil).to_h.with_indifferent_access
+  end
+  private_class_method :load_config
 
   def self.app_root
     return @app_root if defined?(@app_root)
@@ -65,7 +82,8 @@ module Geomash
         geo_hash_temp[:tgn] = Geomash::TGN.tgn_id_from_geo_hash(geo_hash_temp)  if geo_hash_temp.present?
         if geo_hash_temp.present? && return_hash[:tgn].blank?
           return_hash[:tgn] = geo_hash_temp[:tgn]
-        elsif geo_hash_temp.present? && geo_hash_temp[:tgn][:parse_depth] > return_hash[:tgn][:parse_depth]
+        elsif geo_hash_temp.present? && geo_hash_temp[:tgn].present? &&
+              geo_hash_temp[:tgn][:parse_depth] > return_hash[:tgn][:parse_depth]
           return_hash[:tgn] = geo_hash_temp[:tgn]
         end
       end
