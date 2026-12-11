@@ -5,6 +5,17 @@ require 'test_helper'
 # Geonames answers come from the canned XML in test/fixtures/geonames (WebMock);
 # the committed test config supplies a dummy username.
 class GeonamesTest < ActiveSupport::TestCase
+  def setup
+    super
+    # Answers are cached, so every test starts with its own empty store.
+    Geomash.cache_store = ActiveSupport::Cache::MemoryStore.new
+  end
+
+  def teardown
+    Geomash.cache_store = nil
+    super
+  end
+
   def test_geonames_lookup_from_id
     stub_geonames(hierarchy: { '4984500' => 'hierarchy_4984500.xml' })
 
@@ -187,5 +198,70 @@ class GeonamesTest < ActiveSupport::TestCase
 
     refute_empty texts
     texts.each { |text| refute_includes text, 'test-user' }
+  end
+
+  # -- caching and timeouts ----------------------------------------------------------------
+
+  def test_a_hierarchy_answer_is_cached
+    stub = stub_request(:get, %r{\Ahttp://api\.geonames\.org/hierarchy})
+           .to_return(status: 200, body: geonames_fixture('hierarchy_4984500.xml'))
+
+    first = Geomash::Geonames.get_geonames_data('4984500')
+    second = Geomash::Geonames.get_geonames_data('4984500')
+
+    assert_equal first, second
+    assert_requested stub, times: 1
+  end
+
+  def test_a_no_results_search_is_cached_too
+    stub = stub_request(:get, %r{\Ahttp://api\.geonames\.org/search}).to_return(status: 200, body: EMPTY_SEARCH)
+    geo_hash = NOWHERE.merge(city_part: nil, state_part: nil)
+
+    2.times { Geomash::Geonames.geonames_id_from_geo_hash(geo_hash) }
+
+    assert_requested stub, times: 1
+  end
+
+  def test_an_error_status_answer_is_never_cached
+    stub = stub_request(:get, %r{\Ahttp://api\.geonames\.org/search}).to_return(status: 200, body: STATUS_XML)
+
+    2.times { assert_raises(RuntimeError) { Geomash::Geonames.geonames_id_from_geo_hash(NOWHERE.dup) } }
+
+    assert_requested stub, times: 2
+  end
+
+  def test_the_cache_key_does_not_depend_on_the_username
+    stub = stub_request(:get, %r{\Ahttp://api\.geonames\.org/hierarchy})
+           .to_return(status: 200, body: geonames_fixture('hierarchy_4984500.xml'))
+
+    Geomash::Geonames.get_geonames_data('4984500')
+    swap_singleton(Geomash::Geonames, :geonames_username, -> { 'another-user' }) do
+      Geomash::Geonames.get_geonames_data('4984500')
+    end
+
+    assert_requested stub, times: 1
+  end
+
+  def test_a_timeout_is_retried_and_then_reported_without_caching
+    stub = stub_request(:get, %r{\Ahttp://api\.geonames\.org/hierarchy}).to_timeout
+    sleeps = []
+
+    result = swap_singleton(Geomash::Geonames, :sleep, ->(seconds) { sleeps << seconds }) do
+      Geomash::Geonames.get_geonames_data('4984500')
+    end
+
+    assert_empty result
+    assert_equal [60, 60], sleeps
+    assert_requested stub, times: 3
+  end
+
+  def test_the_search_raises_a_generic_error_when_the_server_times_out
+    stub_request(:get, %r{\Ahttp://api\.geonames\.org/search}).to_timeout
+
+    error = swap_singleton(Geomash::Geonames, :sleep, ->(_seconds) {}) do
+      assert_raises(RuntimeError) { Geomash::Geonames.geonames_id_from_geo_hash(NOWHERE.dup) }
+    end
+
+    assert_equal 'Geonames server appears to not be responding', error.message
   end
 end

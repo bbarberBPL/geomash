@@ -7,6 +7,16 @@ module Geomash
     BASE_URL = 'http://api.geonames.org'
     MAX_ATTEMPTS = 3
     RETRY_SLEEP = 60 # seconds
+    CONNECT_TIMEOUT = 5 # seconds
+    TIMEOUT = 20 # seconds, whole request
+    NO_RESULTS = '<totalResultsCount>0</totalResultsCount>'
+
+    # What a request produced: the HTTP status (0 when it timed out or never
+    # connected) and the body.
+    Reply = Struct.new(:code, :body) do
+      def failed? = code.zero? || code >= 500
+    end
+    private_constant :CONNECT_TIMEOUT, :TIMEOUT, :NO_RESULTS
 
     # Countries the countries gem does not find by the names Geomash produces.
     COUNTRY_CODES = {
@@ -23,10 +33,10 @@ module Geomash
       end
 
       def get_geonames_data(geoname_id)
-        response = get('hierarchy', lang: 'en', style: 'FULL', geonameId: geoname_id)
-        return {} if response.code == 500
+        reply = get('hierarchy', lang: 'en', style: 'FULL', geonameId: geoname_id)
+        return {} if reply.failed?
 
-        geonames = Nokogiri::Slop(response.body).geonames.geoname
+        geonames = Nokogiri::Slop(reply.body).geonames.geoname
         hier_geo = hierarchy_from(geonames)
 
         { coords: coords_from(geonames.last), hier_geo: hier_geo.presence }
@@ -37,11 +47,11 @@ module Geomash
 
         geo_hash = geo_hash.clone
         terms = search_terms(geo_hash)
-        response = get('search', lang: 'en', style: 'FULL', q: terms.join(', '), name_equals: terms.first.strip,
-                                 country: country_code(geo_hash[:country_part]))
-        raise 'Geonames server appears to not be responding' if response.code == 500
+        reply = get('search', lang: 'en', style: 'FULL', q: terms.join(', '), name_equals: terms.first.strip,
+                              country: country_code(geo_hash[:country_part]))
+        raise 'Geonames server appears to not be responding' if reply.failed?
 
-        parsed_xml = Nokogiri::XML(response.body)
+        parsed_xml = Nokogiri::XML(reply.body)
         raise_on_error_status(parsed_xml)
 
         if no_results?(parsed_xml)
@@ -53,19 +63,48 @@ module Geomash
 
       private
 
-      # GET +path+ with the username added to +params+. A 500 answer is retried
-      # (after a pause) up to MAX_ATTEMPTS times; the last response is returned.
+      # GET +path+ with the username added to +params+, answered from Geomash::Cache
+      # when possible. Only a successful answer without an error status is cached
+      # (a "no results" answer for the shorter empty TTL), and the cache key
+      # never includes the username.
       def get(path, params)
-        response = nil
+        reply = nil
+        body = Cache.fetch('geonames', path, cache_parts(params), empty: ->(text) { text.include?(NO_RESULTS) }) do
+          reply = request_with_retries(path, params)
+          reply.body if cacheable?(reply)
+        end
+        body ? Reply.new(200, body) : reply
+      end
+
+      def cache_parts(params)
+        params.sort_by { |name, _value| name.to_s }.map { |name, value| "#{name}=#{value}" }.join('&')
+      end
+
+      def cacheable?(reply)
+        reply.code == 200 && !reply.body.include?('<status ')
+      end
+
+      # A failed request (500, timeout) is retried after a pause, up to MAX_ATTEMPTS times.
+      def request_with_retries(path, params)
+        reply = nil
 
         MAX_ATTEMPTS.times do |attempt|
           sleep(RETRY_SLEEP) if attempt.positive?
-          response = Typhoeus::Request.get("#{BASE_URL}/#{path}",
-                                           params: { username: geonames_username }.merge(params))
-          break unless response.code == 500
+          reply = request(path, params)
+          break unless reply.failed?
         end
 
-        response
+        reply
+      end
+
+      # Plain http, as before: the service's https certificate does not verify
+      # here, and TLS verification is never switched off. Timeouts keep a stalled
+      # server from hanging the caller.
+      def request(path, params)
+        response = Typhoeus::Request.get("#{BASE_URL}/#{path}",
+                                         params: { username: geonames_username }.merge(params),
+                                         connecttimeout: CONNECT_TIMEOUT, timeout: TIMEOUT)
+        Reply.new(response.code, response.body.to_s)
       end
 
       # { fcode => toponymName } for each place of the hierarchy. In some cases geonames duplicates the

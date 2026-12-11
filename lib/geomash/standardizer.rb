@@ -10,6 +10,13 @@ module Geomash
 
     class << self
       # Take a subject string and look for potential geographic terms.
+      #
+      # TODO(revisit): this is known to be too aggressive for some inputs (it is
+      # the path Geomash.parse takes with parse_term = true, and the behaviour
+      # dates from before 0.6.0). It can keep or drop more of a subject than a
+      # person would. Do not tune it case by case: collect failing inputs in
+      # docs/superpowers/plans/follow-ups.md, then debug and refactor it with
+      # characterization tests built from those inputs.
       def parse_for_geographic_term(term)
         # Likely too long to be an address... some fields have junk with an address string...
         return '' if term.length > MAX_TERM_LENGTH

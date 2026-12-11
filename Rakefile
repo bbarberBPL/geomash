@@ -23,8 +23,16 @@ require 'rake/testtask'
 Rake::TestTask.new(:test) do |t|
   t.libs << 'lib'
   t.libs << 'test'
-  t.pattern = 'test/**/*_test.rb'
+  # test/live talks to real services; run it with the geonames:live task.
+  t.test_files = FileList['test/**/*_test.rb'].exclude('test/live/**/*')
   t.verbose = false
+end
+
+namespace :geonames do
+  desc 'Run the opt-in live Geonames checks (real requests; needs GEOMASH_LIVE_GEONAMES_USERNAME)'
+  task :live do
+    ruby '-Ilib -Itest test/live/geonames_live_test.rb'
+  end
 end
 
 namespace :getty do

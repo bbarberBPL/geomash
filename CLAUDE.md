@@ -23,6 +23,8 @@ bundle exec ruby -Ilib -Itest test/getty/client_test.rb                         
 bundle exec ruby -Ilib -Itest test/tgn_test.rb -n test_harbin                 # one test
 bin/console                           # IRB with the gem loaded
 
+GEOMASH_LIVE_GEONAMES_USERNAME=<account> bundle exec rake geonames:live   # opt-in live Geonames checks (real requests)
+
 bundle exec rubocop                   # lint; must report no offenses
 bundle exec rubocop -a                # apply safe autocorrects (review the diff afterwards)
 bundle exec rubocop path/to/file.rb   # lint one file
@@ -76,6 +78,7 @@ All code lives under `lib/geomash/` and is wired together by `lib/geomash.rb`. E
 
 Other components:
 - `Geomash::Cache` (`cache.rb`): thin wrapper over any `ActiveSupport::Cache::Store` resolved with `ActiveSupport::Cache.lookup_store` (`Rails.cache` when Rails is loaded, otherwise a bounded in-process memory store; `Geomash.cache_store=` or the `cache_store` config name overrides), plus a small private single-flight guard. Keys are `geomash/v1/<namespace>/<sha256>`, only non-nil successes are stored (empty results get a shorter TTL), and concurrent fetches of one key in a process are coalesced. This is what caches Getty responses.
+- `Geomash::Geonames` (`geonames.rb`): plain-`http://` client for api.geonames.org (the https certificate does not verify; TLS verification is never turned off). Request/connect timeouts, retries on 500/timeouts, and successful answers are cached through `Geomash::Cache` (error-status answers never; the username is not in the key).
 - `Geomash::GeocoderCacheStore` (`geocoder_cache_store.rb`): a Geocoder cache store backed by `Geomash::Cache`, passed to `::Geocoder.configure(cache: ...)` by the host app and only used when `parser_cache_enabled` is true. Keys are digests of the request URL (which carries API keys); `expire(:all)` is not supported.
 - `Geomash::Text` (`text.rb`): `Text.ascii` folds accents and typographic punctuation to ASCII for comparisons (replaces stringex; non-Latin text is left unchanged, never turned into `?`).
 - `Standardizer` (helpers in `standardizer/`): string cleanup, LCSH parsing, `dedup_geo` list deduplication, and `parsed_and_original_check` (sets `:original_string_differs`, which signals whether a TGN/Geonames entry can fully replace the original string).
