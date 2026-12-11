@@ -19,8 +19,10 @@ module Geomash
       WORLD = 'World'
       TRAILING_PARENTHETICAL = / \(.+\)$/
       KEEP_SINGULAR_STEM = %w[caves coves reserves].freeze
+      ALREADY_SINGULAR = %w[isthmus].freeze
       ITALIAN_DISTRICTS = %w[rioni quartieri sestieri].freeze
-      private_constant :WORLD, :TRAILING_PARENTHETICAL, :KEEP_SINGULAR_STEM, :ITALIAN_DISTRICTS
+      private_constant :WORLD, :TRAILING_PARENTHETICAL, :KEEP_SINGULAR_STEM,
+                       :ALREADY_SINGULAR, :ITALIAN_DISTRICTS
 
       # @param place [LinkedArtPlace]
       # @param ancestors [Array<Ancestor>] nearest first
@@ -70,10 +72,18 @@ module Geomash
       end
 
       # "Boston Harbor (harbors)" is no more helpful than "Boston Harbor", so
-      # the qualifier is dropped when the value already contains it.
+      # the qualifier is dropped when the value starts or ends with the type
+      # word. A type buried elsewhere is kept: "Smoke Hole Caverns" is a cave
+      # and "Suez, Isthmus of" is an isthmus, though both contain the letters.
       def qualifier
         type = singular(@place.place_type_label)
-        type unless type.nil? || @label.downcase.include?(type.downcase)
+        type unless type.nil? || names_type?(type)
+      end
+
+      def names_type?(type)
+        words = @label.scan(/[[:alnum:]]+/)
+        matcher = /\A#{Regexp.escape(type)}s?\z/i
+        [words.first, words.last].compact.any? { |word| matcher.match?(word) }
       end
 
       def singular(type_label)
@@ -92,6 +102,7 @@ module Geomash
       # ActiveSupport gets these wrong.
       def singular_plural(type)
         if KEEP_SINGULAR_STEM.include?(type) then type.chomp('s')
+        elsif ALREADY_SINGULAR.include?(type) then type
         elsif type == 'isthmuses' then 'isthmus'
         else type.singularize
         end

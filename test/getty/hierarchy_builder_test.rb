@@ -136,6 +136,19 @@ class GettyHierarchyBuilderTest < ActiveSupport::TestCase
     assert_nil qualifier_for('harbors', 'BOSTON HARBOR')
   end
 
+  def test_the_qualifier_is_nil_when_the_value_names_the_plural_type_at_either_end
+    assert_nil qualifier_for('islands', 'Boston Harbor Islands')
+    assert_nil qualifier_for('lakes', 'Lake Michigan')
+  end
+
+  def test_a_type_that_only_appears_inside_another_word_is_kept
+    assert_equal 'cave', qualifier_for('caves', 'Smoke Hole Caverns')
+  end
+
+  def test_an_inverted_label_keeps_the_qualifier
+    assert_equal 'isthmus', qualifier_for('isthmus', 'Suez, Isthmus of')
+  end
+
   def test_the_qualifier_is_nil_without_a_type_label
     document = place_doc(id: '1', label: 'Odd', types: [%w[300000000 things]])
     document['classified_as'].each { |type| type.delete('_label') }
